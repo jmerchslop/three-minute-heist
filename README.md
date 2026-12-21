@@ -2,7 +2,7 @@
 
 Top-down 2D heist slice built with Godot 4.7.
 
-Sneak through a quiet prep phase, read loot clues, crack safes, then escape to the van before the 3-minute SWAT countdown ends.
+Sneak through a quiet prep phase, read loot clues, crack safes, then escape to the van before the 3-minute SWAT countdown ends. A full run is 3 jobs, with a Getaway Van shop between heists.
 
 ## Run
 
@@ -18,13 +18,15 @@ godot --path .
 - Shift (hold): sneak
 - E (hold): crack a nearby container
 - E in the van zone: escape
-- R: restart
+- R: restart the current job; on BUSTED or RUN COMPLETE, start a new run
 - Esc: pause / resume
+- Mouse: buy, reroll, next heist, and play again
 
 ## Headless checks
 
 ```bash
 godot --headless --path . --import
 godot --headless --path . --script tests/h1_tests.gd
+godot --headless --path . --script tests/h2_tests.gd
 godot --headless --path . --quit-after 300
 ```

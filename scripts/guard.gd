@@ -12,11 +12,13 @@ var watch_safe_pos: Vector2 = Vector2.ZERO
 var current_pause_duration: float = HeistConfig.GUARD_WAYPOINT_PAUSE
 var detection_tint: float = 0.0
 var player_ref: Node2D = null
+var patrol_speed: float = HeistConfig.GUARD_SPEED
 
 
-func setup(patrol: Array, p_watch_safe: Vector2) -> void:
+func setup(patrol: Array, p_watch_safe: Vector2, p_patrol_speed: float = HeistConfig.GUARD_SPEED) -> void:
 	waypoints = patrol
 	watch_safe_pos = p_watch_safe
+	patrol_speed = p_patrol_speed
 	collision_layer = 4
 	collision_mask = 1
 	motion_mode = MOTION_MODE_FLOATING
@@ -51,8 +53,8 @@ func set_detection_tint(value: float) -> void:
 
 func current_speed() -> float:
 	if alarm_mode:
-		return HeistConfig.GUARD_ALARM_SPEED
-	return HeistConfig.GUARD_SPEED
+		return patrol_speed * HeistConfig.GUARD_ALARM_SPEED_MULT
+	return patrol_speed
 
 
 func tick_patrol(delta: float) -> void:

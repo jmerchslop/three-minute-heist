@@ -1,8 +1,8 @@
 extends Node2D
 
-## Owns heist phase, alarm, countdown, cracking, results, pause, and restart.
+## Owns heist phase, alarm, countdown, cracking, results, pause, restart, and the 3-job run.
 
-enum Phase { PREP, ALARM, ESCAPED, BUSTED }
+enum Phase { PREP, ALARM, ESCAPED, BUSTED, SHOP, RUN_COMPLETE }
 
 @onready var map: Node2D = $Map
 @onready var containers_root: Node2D = $Containers
@@ -11,6 +11,8 @@ enum Phase { PREP, ALARM, ESCAPED, BUSTED }
 @onready var van: Area2D = $Van
 @onready var hud: CanvasLayer = $HUD
 @onready var pause_layer: CanvasLayer = $PauseLayer
+@onready var run_state: RunState = $RunState
+@onready var van_shop: CanvasLayer = $VanShop
 
 var phase: Phase = Phase.PREP
 var alarm_started: bool = false
@@ -19,6 +21,8 @@ var countdown_running: bool = false
 var banner_left: float = 0.0
 var bag_full_left: float = 0.0
 var grab_loot_left: float = 0.0
+var escape_banner_left: float = 0.0
+var last_take: int = 0
 var paused: bool = false
 var containers: Array = []
 var guards: Array = []
@@ -26,18 +30,21 @@ var boot_ok: bool = false
 
 
 func _ready() -> void:
-	_spawn_containers()
-	_spawn_guards()
-	reset_heist()
+	van_shop.buy_pressed.connect(_on_shop_buy)
+	van_shop.reroll_pressed.connect(_on_shop_reroll)
+	van_shop.next_heist_pressed.connect(go_to_next_heist)
+	hud.play_again_button.pressed.connect(start_new_run)
+	start_new_run()
 	boot_ok = true
 
 
 func _unhandled_input(event: InputEvent) -> void:
 	if event.is_action_pressed("restart"):
-		reset_heist()
+		_handle_restart()
 		get_viewport().set_input_as_handled()
 	elif event.is_action_pressed("pause"):
-		set_paused(not paused)
+		if phase == Phase.PREP or phase == Phase.ALARM:
+			set_paused(not paused)
 		get_viewport().set_input_as_handled()
 
 
@@ -48,7 +55,13 @@ func _physics_process(delta: float) -> void:
 
 
 func simulate(delta: float) -> void:
-	if phase == Phase.ESCAPED or phase == Phase.BUSTED:
+	if phase == Phase.ESCAPED:
+		escape_banner_left = maxf(0.0, escape_banner_left - delta)
+		if escape_banner_left <= 0.0:
+			open_shop()
+		_refresh_hud()
+		return
+	if phase == Phase.SHOP or phase == Phase.RUN_COMPLETE or phase == Phase.BUSTED:
 		_refresh_hud()
 		return
 
@@ -63,27 +76,35 @@ func simulate(delta: float) -> void:
 	_update_timers(delta)
 	_try_van_escape()
 	_check_countdown_bust()
+	map.tick_lens(delta)
 	hud.tick_hud(delta)
 	_refresh_hud()
 
 
+func start_new_run() -> void:
+	run_state.start_new_run()
+	van_shop.close_shop()
+	_load_job(1, true)
+
+
 func reset_heist() -> void:
-	phase = Phase.PREP
-	alarm_started = false
-	countdown = 0.0
-	countdown_running = false
-	banner_left = 0.0
-	bag_full_left = 0.0
-	grab_loot_left = 0.0
-	set_paused(false)
-	player.reset_player()
-	for container in containers:
-		container.reset_container()
-	for guard in guards:
-		guard.reset_guard()
-		guard.set_alarm_mode(false)
-		guard.set_detection_tint(0.0)
-	hud.show_message("")
+	_load_job(run_state.job_number, false)
+
+
+func go_to_next_heist() -> void:
+	if phase != Phase.SHOP:
+		return
+	if run_state.job_number >= HeistConfig.JOB_COUNT:
+		return
+	van_shop.close_shop()
+	run_state.job_number += 1
+	_load_job(run_state.job_number, true)
+
+
+func open_shop() -> void:
+	phase = Phase.SHOP
+	escape_banner_left = 0.0
+	van_shop.open_shop(run_state)
 	_refresh_hud()
 
 
@@ -97,10 +118,12 @@ func start_alarm() -> void:
 		return
 	alarm_started = true
 	phase = Phase.ALARM
-	countdown = HeistConfig.COUNTDOWN_START
+	countdown = run_state.countdown_start()
 	countdown_running = true
 	banner_left = HeistConfig.ALARM_BANNER_TIME
 	player.detection = 0.0
+	player.alarm_active = true
+	map.set_lens_active(false)
 	for guard in guards:
 		guard.set_alarm_mode(true)
 	_refresh_hud()
@@ -134,18 +157,29 @@ func try_escape() -> bool:
 		grab_loot_left = 1.0
 		hud.show_message("GRAB SOME LOOT FIRST")
 		return false
-	phase = Phase.ESCAPED
+	last_take = player.bag_cash
+	run_state.bank_escape(last_take)
 	countdown_running = false
-	hud.show_escaped(player.bag_cash, countdown, alarm_started)
+	map.set_lens_active(false)
+	if run_state.job_number >= HeistConfig.JOB_COUNT:
+		phase = Phase.RUN_COMPLETE
+		hud.show_run_complete(run_state.banked_cash, run_state.upgrades_bought, run_state.owned_upgrade_names())
+	else:
+		phase = Phase.ESCAPED
+		escape_banner_left = HeistConfig.ESCAPE_BANNER_TIME
+		hud.show_escape_banner(last_take)
 	return true
 
 
 func force_bust() -> void:
-	if phase == Phase.ESCAPED or phase == Phase.BUSTED:
+	if phase == Phase.ESCAPED or phase == Phase.BUSTED or phase == Phase.SHOP or phase == Phase.RUN_COMPLETE:
 		return
 	phase = Phase.BUSTED
 	countdown_running = false
-	hud.show_busted(player.bag_cash)
+	map.set_lens_active(false)
+	var total: int = run_state.banked_cash + player.bag_cash
+	run_state.total_haul = total
+	hud.show_run_over(run_state.job_number, total, run_state.heists_cleared)
 
 
 func is_countdown_visible() -> bool:
@@ -162,7 +196,16 @@ func get_phase_name() -> String:
 			return "ESCAPED"
 		Phase.BUSTED:
 			return "BUSTED"
+		Phase.SHOP:
+			return "SHOP"
+		Phase.RUN_COMPLETE:
+			return "RUN_COMPLETE"
 	return "UNKNOWN"
+
+
+func job_hud_text() -> String:
+	var job: Dictionary = HeistConfig.job_data(run_state.job_number)
+	return "JOB %d/3 - %s" % [run_state.job_number, job["name"]]
 
 
 func get_container_by_kind(kind: int) -> Node2D:
@@ -187,33 +230,104 @@ func any_guard_sees_player() -> bool:
 	return false
 
 
-func _spawn_containers() -> void:
-	_add_container(LootContainer.Kind.MAIN_WIRED, HeistConfig.MAIN_SAFE_POS)
-	_add_container(LootContainer.Kind.HIGH_TIER, HeistConfig.HIGH_TIER_WATCH_POS)
-	_add_container(LootContainer.Kind.HIGH_TIER, HeistConfig.HIGH_TIER_DUST_POS)
-	_add_container(LootContainer.Kind.DECOY, HeistConfig.DECOY_POS_A)
-	_add_container(LootContainer.Kind.DECOY, HeistConfig.DECOY_POS_B)
-	_add_container(LootContainer.Kind.DRAWER, HeistConfig.DRAWER_POS_A)
-	_add_container(LootContainer.Kind.DRAWER, HeistConfig.DRAWER_POS_B)
-	_add_container(LootContainer.Kind.DRAWER, HeistConfig.DRAWER_POS_C)
+func _handle_restart() -> void:
+	if phase == Phase.SHOP:
+		return
+	if phase == Phase.BUSTED or phase == Phase.RUN_COMPLETE:
+		start_new_run()
+		return
+	if phase == Phase.PREP or phase == Phase.ALARM:
+		reset_heist()
 
 
-func _add_container(kind: int, pos: Vector2) -> void:
+func _load_job(job_number: int, rebuild_actors: bool) -> void:
+	run_state.job_number = job_number
+	phase = Phase.PREP
+	alarm_started = false
+	countdown = 0.0
+	countdown_running = false
+	banner_left = 0.0
+	bag_full_left = 0.0
+	grab_loot_left = 0.0
+	escape_banner_left = 0.0
+	set_paused(false)
+	if rebuild_actors or containers.is_empty():
+		_rebuild_containers()
+	else:
+		_configure_containers()
+	if rebuild_actors or guards.size() != int(HeistConfig.job_data(job_number)["guards"]):
+		_rebuild_guards()
+	else:
+		_reset_guards()
+	player.reset_player()
+	player.apply_upgrades(run_state)
+	_apply_lens()
+	hud.show_message("")
+	_refresh_hud()
+
+
+func _rebuild_containers() -> void:
+	for container in containers:
+		container.queue_free()
+	containers.clear()
+	_configure_containers()
+
+
+func _configure_containers() -> void:
+	var job: Dictionary = HeistConfig.job_data(run_state.job_number)
+	var payout: float = float(job["payout"])
+	var hold_mult: float = run_state.hold_multiplier()
+	if containers.is_empty():
+		_add_container(LootContainer.Kind.MAIN_WIRED, HeistConfig.MAIN_SAFE_POS, payout, hold_mult)
+		_add_container(LootContainer.Kind.HIGH_TIER, HeistConfig.HIGH_TIER_WATCH_POS, payout, hold_mult)
+		_add_container(LootContainer.Kind.HIGH_TIER, HeistConfig.HIGH_TIER_DUST_POS, payout, hold_mult)
+		_add_container(LootContainer.Kind.DECOY, HeistConfig.DECOY_POS_A, payout, hold_mult)
+		_add_container(LootContainer.Kind.DECOY, HeistConfig.DECOY_POS_B, payout, hold_mult)
+		_add_container(LootContainer.Kind.DRAWER, HeistConfig.DRAWER_POS_A, payout, hold_mult)
+		_add_container(LootContainer.Kind.DRAWER, HeistConfig.DRAWER_POS_B, payout, hold_mult)
+		_add_container(LootContainer.Kind.DRAWER, HeistConfig.DRAWER_POS_C, payout, hold_mult)
+		return
+	for container in containers:
+		container.setup(container.kind, container.position, payout, hold_mult)
+		container.reset_container()
+
+
+func _reset_guards() -> void:
+	var speed: float = float(HeistConfig.job_data(run_state.job_number)["patrol_speed"])
+	for guard in guards:
+		guard.patrol_speed = speed
+		guard.reset_guard()
+		guard.set_alarm_mode(false)
+		guard.set_detection_tint(0.0)
+
+
+func _add_container(kind: int, pos: Vector2, payout: float, hold_mult: float) -> void:
 	var container := Node2D.new()
 	container.set_script(load("res://scripts/loot_container.gd"))
 	containers_root.add_child(container)
-	container.setup(kind, pos)
+	container.setup(kind, pos, payout, hold_mult)
 	containers.append(container)
 
 
-func _spawn_guards() -> void:
-	for i in HeistConfig.GUARD_COUNT:
+func _rebuild_guards() -> void:
+	for guard in guards:
+		guard.queue_free()
+	guards.clear()
+	var job: Dictionary = HeistConfig.job_data(run_state.job_number)
+	var patrols: Array = HeistConfig.patrols_for_job(run_state.job_number)
+	var speed: float = float(job["patrol_speed"])
+	for i in patrols.size():
 		var guard := CharacterBody2D.new()
 		guard.set_script(load("res://scripts/guard.gd"))
 		guards_root.add_child(guard)
-		guard.setup(HeistConfig.GUARD_PATROLS[i], HeistConfig.WATCH_SAFE_POS)
+		guard.setup(patrols[i], HeistConfig.WATCH_SAFE_POS, speed)
 		guard.player_ref = player
 		guards.append(guard)
+
+
+func _apply_lens() -> void:
+	var show_lens := phase == Phase.PREP and run_state.has_upgrade(HeistConfig.UPGRADE_BLUEPRINT_LENS)
+	map.set_lens_active(show_lens)
 
 
 func _update_crack(delta: float, playing: bool) -> void:
@@ -302,14 +416,21 @@ func _check_countdown_bust() -> void:
 
 
 func _refresh_hud() -> void:
+	if phase == Phase.PREP or phase == Phase.ALARM:
+		hud.set_job_text(job_hud_text())
 	if phase == Phase.PREP:
 		hud.show_prep(player.bag_label())
 	elif phase == Phase.ALARM:
 		hud.show_alarm(player.bag_label(), countdown, banner_left)
 	elif phase == Phase.ESCAPED:
-		hud.show_escaped(player.bag_cash, countdown, alarm_started)
+		hud.show_escape_banner(last_take)
 	elif phase == Phase.BUSTED:
-		hud.show_busted(player.bag_cash)
+		hud.show_run_over(run_state.job_number, run_state.total_haul, run_state.heists_cleared)
+	elif phase == Phase.SHOP:
+		hud.hide_shop_hud()
+		van_shop.refresh()
+	elif phase == Phase.RUN_COMPLETE:
+		hud.show_run_complete(run_state.banked_cash, run_state.upgrades_bought, run_state.owned_upgrade_names())
 
 	if bag_full_left > 0.0:
 		hud.show_message("BAG FULL")
@@ -317,3 +438,11 @@ func _refresh_hud() -> void:
 		hud.show_message("GRAB SOME LOOT FIRST")
 	elif phase == Phase.PREP or phase == Phase.ALARM:
 		hud.show_message("")
+
+
+func _on_shop_buy(index: int) -> void:
+	van_shop.buy_offer(index)
+
+
+func _on_shop_reroll() -> void:
+	van_shop.reroll()

@@ -10,6 +10,12 @@ var bag_cash: int = 0
 var cracking: bool = false
 var crack_target: Node2D = null
 var frozen: bool = false
+var bag_capacity: int = HeistConfig.BAG_CAPACITY
+var walk_speed: float = HeistConfig.PLAYER_SPEED
+var sneak_speed: float = HeistConfig.SNEAK_SPEED
+var sneak_fill_rate: float = 1.0
+var adrenaline: bool = false
+var alarm_active: bool = false
 
 
 func _ready() -> void:
@@ -34,7 +40,24 @@ func reset_player() -> void:
 	bag_cash = 0
 	cracking = false
 	crack_target = null
+	alarm_active = false
 	queue_redraw()
+
+
+func apply_upgrades(run_state: RunState) -> void:
+	bag_capacity = HeistConfig.BAG_CAPACITY
+	walk_speed = HeistConfig.PLAYER_SPEED
+	sneak_speed = HeistConfig.SNEAK_SPEED
+	sneak_fill_rate = 1.0
+	adrenaline = false
+	if run_state == null:
+		return
+	bag_capacity = run_state.bag_capacity()
+	if run_state.has_upgrade(HeistConfig.UPGRADE_SOFT_SOLES):
+		sneak_speed = HeistConfig.SNEAK_SPEED * HeistConfig.SOFT_SOLES_SPEED_MULT
+		sneak_fill_rate = HeistConfig.SOFT_SOLES_DETECT_RATE
+	if run_state.has_upgrade(HeistConfig.UPGRADE_ADRENALINE):
+		adrenaline = true
 
 
 func is_sneaking() -> bool:
@@ -42,11 +65,11 @@ func is_sneaking() -> bool:
 
 
 func bag_label() -> String:
-	return "BAG %d/%d" % [bag_slots, HeistConfig.BAG_CAPACITY]
+	return "BAG %d/%d" % [bag_slots, bag_capacity]
 
 
 func has_room_for(slots: int) -> bool:
-	return bag_slots + slots <= HeistConfig.BAG_CAPACITY
+	return bag_slots + slots <= bag_capacity
 
 
 func add_loot(cash: int, slots: int) -> void:
@@ -56,7 +79,9 @@ func add_loot(cash: int, slots: int) -> void:
 
 func update_detection(delta: float, seen: bool) -> void:
 	if seen:
-		var fill_time := HeistConfig.DETECT_FILL_TIME_SNEAK if sneaking else HeistConfig.DETECT_FILL_TIME
+		var fill_time := HeistConfig.DETECT_FILL_TIME
+		if sneaking:
+			fill_time = HeistConfig.DETECT_FILL_TIME_SNEAK / sneak_fill_rate
 		detection = minf(1.0, detection + delta / fill_time)
 	else:
 		detection = maxf(0.0, detection - delta / HeistConfig.DETECT_DRAIN_TIME)
@@ -76,7 +101,9 @@ func tick_move(delta: float, allow_move: bool) -> void:
 	if cracking:
 		velocity = Vector2.ZERO
 	else:
-		var speed := HeistConfig.SNEAK_SPEED if sneaking else HeistConfig.PLAYER_SPEED
+		var speed := sneak_speed if sneaking else walk_speed
+		if adrenaline and alarm_active:
+			speed *= HeistConfig.ADRENALINE_SPEED_MULT
 		velocity = direction * speed
 		if direction != Vector2.ZERO:
 			facing = direction.normalized()

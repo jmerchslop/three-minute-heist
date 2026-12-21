@@ -15,7 +15,7 @@ var crack_progress: float = 0.0
 var display_name: String = "Drawer"
 
 
-func setup(p_kind: Kind, p_pos: Vector2) -> void:
+func setup(p_kind: Kind, p_pos: Vector2, payout_mult: float = 1.0, hold_mult: float = 1.0) -> void:
 	kind = p_kind
 	position = p_pos
 	match kind:
@@ -43,6 +43,8 @@ func setup(p_kind: Kind, p_pos: Vector2) -> void:
 			hold_time = HeistConfig.MAIN_SAFE_HOLD
 			wired = true
 			display_name = "Safe"
+	cash_value = HeistConfig.round_payout(cash_value, payout_mult)
+	hold_time *= hold_mult
 	queue_redraw()
 
 

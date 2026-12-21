@@ -3,6 +3,8 @@ extends Node2D
 ## Draws the building, walls, and loot clues. Walls are solid StaticBody2D nodes.
 
 var wall_rects: Array[Rect2] = []
+var lens_active: bool = false
+var lens_time: float = 0.0
 
 
 func _ready() -> void:
@@ -13,6 +15,26 @@ func _ready() -> void:
 
 func get_wall_rects() -> Array[Rect2]:
 	return wall_rects
+
+
+func set_lens_active(active: bool) -> void:
+	lens_active = active
+	queue_redraw()
+
+
+func tick_lens(delta: float) -> void:
+	if not lens_active:
+		return
+	lens_time += delta
+	queue_redraw()
+
+
+func lens_targets() -> Array[Vector2]:
+	return [
+		HeistConfig.HIGH_TIER_WATCH_POS,
+		HeistConfig.HIGH_TIER_DUST_POS,
+		HeistConfig.MAIN_SAFE_POS,
+	]
 
 
 func _build_wall_rects() -> Array[Rect2]:
@@ -126,6 +148,7 @@ func _draw() -> void:
 	_draw_cable_trail()
 	_draw_gold_dust()
 	_draw_junction_box()
+	_draw_lens_rings()
 
 	for rect in wall_rects:
 		# Skip the off-screen bounds so the picture stays clean.
@@ -184,3 +207,13 @@ func _draw_gold_dust() -> void:
 	draw_line(origin + Vector2(-14.0, 10.0), origin + Vector2(-2.0, 14.0), HeistConfig.COLOR_SCUFF, 2.0)
 	draw_line(origin + Vector2(0.0, 12.0), origin + Vector2(14.0, 9.0), HeistConfig.COLOR_SCUFF, 2.0)
 	draw_line(origin + Vector2(-8.0, 16.0), origin + Vector2(6.0, 18.0), HeistConfig.COLOR_SCUFF, 2.0)
+
+
+func _draw_lens_rings() -> void:
+	if not lens_active:
+		return
+	var pulse := 0.28 + 0.22 * absf(sin(lens_time * 2.2))
+	var color := HeistConfig.COLOR_LENS_RING
+	color.a = pulse
+	for target in lens_targets():
+		draw_arc(target, HeistConfig.LENS_RING_RADIUS, 0.0, TAU, 36, color, 2.0)

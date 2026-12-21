@@ -1,4 +1,4 @@
-[gd_scene load_steps=7 format=3]
+[gd_scene load_steps=9 format=3]
 
 [ext_resource type="Script" path="res://scripts/main.gd" id="1"]
 [ext_resource type="Script" path="res://scripts/map.gd" id="2"]
@@ -6,6 +6,8 @@
 [ext_resource type="Script" path="res://scripts/van.gd" id="4"]
 [ext_resource type="Script" path="res://scripts/hud.gd" id="5"]
 [ext_resource type="Script" path="res://scripts/pause_layer.gd" id="6"]
+[ext_resource type="Script" path="res://scripts/run_state.gd" id="7"]
+[ext_resource type="Script" path="res://scripts/van_shop.gd" id="8"]
 
 [node name="Main" type="Node2D"]
 script = ExtResource("1")
@@ -32,3 +34,9 @@ script = ExtResource("5")
 
 [node name="PauseLayer" type="CanvasLayer" parent="."]
 script = ExtResource("6")
+
+[node name="RunState" type="Node" parent="."]
+script = ExtResource("7")
+
+[node name="VanShop" type="CanvasLayer" parent="."]
+script = ExtResource("8")

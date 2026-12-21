@@ -148,3 +148,133 @@ const COLOR_CABLE_DASH := Color(0.08, 0.08, 0.08)
 const COLOR_GOLD := Color(0.92, 0.76, 0.18)
 const COLOR_SCUFF := Color(0.22, 0.20, 0.18)
 const COLOR_JUNCTION := Color(0.25, 0.25, 0.28)
+
+# Run and jobs
+const JOB_COUNT := 3
+const ESCAPE_BANNER_TIME := 1.5
+const REROLL_COST := 250
+const SHOP_OFFER_COUNT := 3
+const PAYOUT_ROUND_TO := 10
+
+const JOBS: Array = [
+	{},
+	{
+		"name": "CORNER BANK",
+		"guards": 3,
+		"patrol_speed": 90.0,
+		"payout": 1.0,
+		"preview": "3 guards - standard patrols - loot pays 1.0x",
+	},
+	{
+		"name": "ART GALLERY",
+		"guards": 4,
+		"patrol_speed": 100.0,
+		"payout": 1.25,
+		"preview": "4 guards - faster patrols - loot pays 1.25x",
+	},
+	{
+		"name": "VAULT HQ",
+		"guards": 5,
+		"patrol_speed": 110.0,
+		"payout": 1.5,
+		"preview": "5 guards - fastest patrols - loot pays 1.5x",
+	},
+]
+
+# Extra guards for Jobs 2 and 3. They stay off the player start and doorways.
+const EXTRA_GUARD_PATROLS: Array = [
+	[
+		{"pos": Vector2(160.0, 470.0), "pause": 0.6, "watch": false},
+		{"pos": Vector2(320.0, 470.0), "pause": 0.6, "watch": false},
+		{"pos": Vector2(320.0, 530.0), "pause": 0.6, "watch": false},
+		{"pos": Vector2(160.0, 530.0), "pause": 0.6, "watch": false},
+	],
+	[
+		{"pos": Vector2(960.0, 150.0), "pause": 0.6, "watch": false},
+		{"pos": Vector2(1140.0, 150.0), "pause": 0.6, "watch": false},
+		{"pos": Vector2(1140.0, 200.0), "pause": 0.6, "watch": false},
+		{"pos": Vector2(960.0, 200.0), "pause": 0.6, "watch": false},
+	],
+]
+
+# Upgrades
+const UPGRADE_BIGGER_DUFFEL := "bigger_duffel"
+const UPGRADE_SOFT_SOLES := "soft_soles"
+const UPGRADE_LOCKPICK_RIG := "lockpick_rig"
+const UPGRADE_ADRENALINE := "adrenaline_rush"
+const UPGRADE_SIGNAL_JAMMER := "signal_jammer"
+const UPGRADE_BLUEPRINT_LENS := "blueprint_lens"
+
+const UPGRADE_IDS: Array[String] = [
+	UPGRADE_BIGGER_DUFFEL,
+	UPGRADE_SOFT_SOLES,
+	UPGRADE_LOCKPICK_RIG,
+	UPGRADE_ADRENALINE,
+	UPGRADE_SIGNAL_JAMMER,
+	UPGRADE_BLUEPRINT_LENS,
+]
+
+const UPGRADE_DEFS := {
+	UPGRADE_BIGGER_DUFFEL: {
+		"name": "Bigger Duffel",
+		"desc": "Bag capacity +2 slots.",
+		"price": 800,
+	},
+	UPGRADE_SOFT_SOLES: {
+		"name": "Soft Soles",
+		"desc": "Sneak speed +35%. Sneak detection fills 35% slower.",
+		"price": 700,
+	},
+	UPGRADE_LOCKPICK_RIG: {
+		"name": "Lockpick Rig",
+		"desc": "All crack times are 40% shorter.",
+		"price": 600,
+	},
+	UPGRADE_ADRENALINE: {
+		"name": "Adrenaline Rush",
+		"desc": "During the alarm, move speed +25%.",
+		"price": 600,
+	},
+	UPGRADE_SIGNAL_JAMMER: {
+		"name": "Signal Jammer",
+		"desc": "Alarm countdown starts at 210 seconds.",
+		"price": 900,
+	},
+	UPGRADE_BLUEPRINT_LENS: {
+		"name": "Blueprint Lens",
+		"desc": "Prep rings mark the real high-value safes.",
+		"price": 500,
+	},
+}
+
+const BAG_CAPACITY_BONUS := 2
+const SOFT_SOLES_SPEED_MULT := 1.35
+const SOFT_SOLES_DETECT_RATE := 0.65
+const LOCKPICK_HOLD_MULT := 0.6
+const ADRENALINE_SPEED_MULT := 1.25
+const JAMMER_COUNTDOWN := 210.0
+const LENS_RING_RADIUS := 28.0
+
+const COLOR_LENS_RING := Color(0.92, 0.76, 0.18, 0.45)
+const COLOR_SHOP_BG := Color(0.08, 0.10, 0.12, 0.94)
+const COLOR_SHOP_TITLE := Color(0.30, 0.90, 0.40)
+const COLOR_CARD := Color(0.86, 0.88, 0.90)
+const COLOR_CARD_GREY := Color(0.55, 0.57, 0.60)
+const COLOR_CARD_SOLD := Color(0.40, 0.42, 0.45)
+
+
+static func job_data(job_number: int) -> Dictionary:
+	var index := clampi(job_number, 1, JOB_COUNT)
+	return JOBS[index]
+
+
+static func round_payout(base_cash: int, multiplier: float) -> int:
+	return int(round(float(base_cash) * multiplier / float(PAYOUT_ROUND_TO)) * PAYOUT_ROUND_TO)
+
+
+static func patrols_for_job(job_number: int) -> Array:
+	var patrols: Array = GUARD_PATROLS.duplicate()
+	var extra_needed := int(job_data(job_number)["guards"]) - GUARD_COUNT
+	for i in extra_needed:
+		patrols.append(EXTRA_GUARD_PATROLS[i])
+	return patrols
