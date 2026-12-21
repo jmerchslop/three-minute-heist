@@ -164,6 +164,8 @@ const JOBS: Array = [
 		"patrol_speed": 90.0,
 		"payout": 1.0,
 		"preview": "3 guards - standard patrols - loot pays 1.0x",
+		"layout": "corner_bank",
+		"cameras": 1,
 	},
 	{
 		"name": "ART GALLERY",
@@ -171,6 +173,8 @@ const JOBS: Array = [
 		"patrol_speed": 100.0,
 		"payout": 1.25,
 		"preview": "4 guards - faster patrols - loot pays 1.25x",
+		"layout": "art_gallery",
+		"cameras": 2,
 	},
 	{
 		"name": "VAULT HQ",
@@ -178,6 +182,8 @@ const JOBS: Array = [
 		"patrol_speed": 110.0,
 		"payout": 1.5,
 		"preview": "5 guards - fastest patrols - loot pays 1.5x",
+		"layout": "vault_hq",
+		"cameras": 3,
 	},
 ]
 
@@ -262,6 +268,29 @@ const COLOR_CARD := Color(0.86, 0.88, 0.90)
 const COLOR_CARD_GREY := Color(0.55, 0.57, 0.60)
 const COLOR_CARD_SOLD := Color(0.40, 0.42, 0.45)
 
+# Cameras
+const CAMERA_CONE_DEGREES := 60.0
+const CAMERA_CONE_LENGTH := 240.0
+const CAMERA_SWEEP_DEGREES := 45.0
+const CAMERA_SWEEP_TIME := 2.0
+const CAMERA_END_PAUSE := 0.5
+const CAMERA_ALARM_SPEED_MULT := 1.3
+const COLOR_CAMERA_CONE := Color(0.25, 0.75, 0.95, 0.28)
+const COLOR_CAMERA_DETECT := Color(1.0, 0.92, 0.20, 0.34)
+const COLOR_CAMERA_ALARM := Color(0.95, 0.15, 0.12, 0.40)
+
+# Gadgets
+const SMOKE_PRICE := 400
+const EMP_PRICE := 500
+const GADGET_MAX_CHARGES := 3
+const SMOKE_RADIUS := 110.0
+const SMOKE_DURATION := 6.0
+const SMOKE_FADE_TIME := 0.5
+const EMP_RADIUS := 220.0
+const EMP_EXPAND_TIME := 0.3
+const EMP_DISABLE_TIME := 8.0
+const EMP_COUNTDOWN_PAUSE := 10.0
+
 
 static func job_data(job_number: int) -> Dictionary:
 	var index := clampi(job_number, 1, JOB_COUNT)
@@ -273,8 +302,4 @@ static func round_payout(base_cash: int, multiplier: float) -> int:
 
 
 static func patrols_for_job(job_number: int) -> Array:
-	var patrols: Array = GUARD_PATROLS.duplicate()
-	var extra_needed := int(job_data(job_number)["guards"]) - GUARD_COUNT
-	for i in extra_needed:
-		patrols.append(EXTRA_GUARD_PATROLS[i])
-	return patrols
+	return Layouts.for_job(job_number)["patrols"]

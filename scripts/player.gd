@@ -30,8 +30,8 @@ func _ready() -> void:
 	reset_player()
 
 
-func reset_player() -> void:
-	global_position = HeistConfig.PLAYER_SPAWN
+func reset_player(spawn: Vector2 = HeistConfig.PLAYER_SPAWN) -> void:
+	global_position = spawn
 	velocity = Vector2.ZERO
 	facing = Vector2.DOWN
 	sneaking = false

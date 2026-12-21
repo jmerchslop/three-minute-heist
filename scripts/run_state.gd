@@ -9,6 +9,10 @@ var owned_upgrades: Array[String] = []
 var total_haul: int = 0
 var heists_cleared: int = 0
 var upgrades_bought: int = 0
+var smoke_charges: int = 0
+var emp_charges: int = 0
+var job_start_smoke: int = 0
+var job_start_emp: int = 0
 
 
 func start_new_run() -> void:
@@ -18,6 +22,54 @@ func start_new_run() -> void:
 	total_haul = 0
 	heists_cleared = 0
 	upgrades_bought = 0
+	smoke_charges = 0
+	emp_charges = 0
+	job_start_smoke = 0
+	job_start_emp = 0
+
+
+func snapshot_job_charges() -> void:
+	job_start_smoke = smoke_charges
+	job_start_emp = emp_charges
+
+
+func restore_job_charges() -> void:
+	smoke_charges = job_start_smoke
+	emp_charges = job_start_emp
+
+
+func buy_smoke() -> bool:
+	if smoke_charges >= HeistConfig.GADGET_MAX_CHARGES:
+		return false
+	if banked_cash < HeistConfig.SMOKE_PRICE:
+		return false
+	banked_cash -= HeistConfig.SMOKE_PRICE
+	smoke_charges += 1
+	return true
+
+
+func buy_emp() -> bool:
+	if emp_charges >= HeistConfig.GADGET_MAX_CHARGES:
+		return false
+	if banked_cash < HeistConfig.EMP_PRICE:
+		return false
+	banked_cash -= HeistConfig.EMP_PRICE
+	emp_charges += 1
+	return true
+
+
+func spend_smoke() -> bool:
+	if smoke_charges <= 0:
+		return false
+	smoke_charges -= 1
+	return true
+
+
+func spend_emp() -> bool:
+	if emp_charges <= 0:
+		return false
+	emp_charges -= 1
+	return true
 
 
 func has_upgrade(upgrade_id: String) -> bool:

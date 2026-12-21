@@ -103,12 +103,15 @@ func can_see(target: Node2D) -> bool:
 		return false
 	var to_target := target.global_position - global_position
 	var distance := to_target.length()
-	if distance > HeistConfig.VISION_CONE_LENGTH or distance <= 0.001:
-		return distance <= 0.001
-	var half_angle := deg_to_rad(HeistConfig.VISION_CONE_DEGREES * 0.5)
-	if absf(facing.angle_to(to_target)) > half_angle:
+	if distance > HeistConfig.VISION_CONE_LENGTH:
 		return false
-	return _has_line_of_sight(target.global_position)
+	return Vision.can_see(
+		self,
+		facing,
+		target.global_position,
+		HeistConfig.VISION_CONE_DEGREES,
+		HeistConfig.VISION_CONE_LENGTH
+	)
 
 
 func _has_line_of_sight(target_pos: Vector2) -> bool:

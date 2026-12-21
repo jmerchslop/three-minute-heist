@@ -5,6 +5,8 @@ extends CanvasLayer
 signal buy_pressed(index: int)
 signal reroll_pressed
 signal next_heist_pressed
+signal buy_smoke_pressed
+signal buy_emp_pressed
 
 var run_state: RunState
 var offers: Array[String] = []
@@ -21,6 +23,11 @@ var empty_label: Label
 var reroll_button: Button
 var next_button: Button
 var cards: Array = []
+var gadgets_label: Label
+var smoke_label: Label
+var emp_label: Label
+var smoke_button: Button
+var emp_button: Button
 
 
 func _ready() -> void:
@@ -144,6 +151,36 @@ func refresh() -> void:
 
 	reroll_button.disabled = not can_reroll()
 	reroll_button.text = "REROLL - $%d" % HeistConfig.REROLL_COST
+	_refresh_gadgets()
+
+
+func buy_smoke() -> bool:
+	if run_state == null:
+		return false
+	var bought := run_state.buy_smoke()
+	refresh()
+	return bought
+
+
+func buy_emp() -> bool:
+	if run_state == null:
+		return false
+	var bought := run_state.buy_emp()
+	refresh()
+	return bought
+
+
+func _refresh_gadgets() -> void:
+	if run_state == null or smoke_label == null:
+		return
+	smoke_label.text = "Smoke Bomb x%d / %d" % [run_state.smoke_charges, HeistConfig.GADGET_MAX_CHARGES]
+	emp_label.text = "EMP Pulse x%d / %d" % [run_state.emp_charges, HeistConfig.GADGET_MAX_CHARGES]
+	var smoke_ok := run_state.banked_cash >= HeistConfig.SMOKE_PRICE and run_state.smoke_charges < HeistConfig.GADGET_MAX_CHARGES
+	var emp_ok := run_state.banked_cash >= HeistConfig.EMP_PRICE and run_state.emp_charges < HeistConfig.GADGET_MAX_CHARGES
+	smoke_button.disabled = not smoke_ok
+	emp_button.disabled = not emp_ok
+	smoke_button.text = "BUY SMOKE - $%d" % HeistConfig.SMOKE_PRICE
+	emp_button.text = "BUY EMP - $%d" % HeistConfig.EMP_PRICE
 
 
 func _build_ui() -> void:
@@ -165,6 +202,15 @@ func _build_ui() -> void:
 
 	for i in HeistConfig.SHOP_OFFER_COUNT:
 		cards.append(_make_card(i))
+
+	gadgets_label = _label(Vector2(40.0, 500.0), 20, HeistConfig.COLOR_SHOP_TITLE)
+	gadgets_label.text = "GADGETS"
+	smoke_label = _label(Vector2(40.0, 532.0), 16, Color(0.92, 0.94, 0.90))
+	emp_label = _label(Vector2(360.0, 532.0), 16, Color(0.92, 0.94, 0.90))
+	smoke_button = _button(Vector2(40.0, 560.0), Vector2(220.0, 40.0), "BUY SMOKE - $400")
+	smoke_button.pressed.connect(_on_buy_smoke)
+	emp_button = _button(Vector2(360.0, 560.0), Vector2(220.0, 40.0), "BUY EMP - $500")
+	emp_button.pressed.connect(_on_buy_emp)
 
 	reroll_button = _button(Vector2(40.0, 640.0), Vector2(220.0, 44.0), "REROLL - $250")
 	reroll_button.pressed.connect(_on_reroll)
@@ -254,6 +300,14 @@ func _on_reroll() -> void:
 
 func _on_next() -> void:
 	next_heist_pressed.emit()
+
+
+func _on_buy_smoke() -> void:
+	buy_smoke_pressed.emit()
+
+
+func _on_buy_emp() -> void:
+	buy_emp_pressed.emit()
 
 
 func _on_card_input(event: InputEvent, index: int) -> void:
