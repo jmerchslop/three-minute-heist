@@ -5,6 +5,7 @@ extends Node2D
 var radius: float = HeistConfig.SMOKE_RADIUS
 var life_left: float = HeistConfig.SMOKE_DURATION
 var fade_left: float = HeistConfig.SMOKE_FADE_TIME
+var fade_in_left: float = HeistConfig.SMOKE_FADE_IN_TIME
 var blocking: bool = true
 
 
@@ -15,6 +16,8 @@ func setup(pos: Vector2) -> void:
 
 
 func tick_cloud(delta: float) -> void:
+	if fade_in_left > 0.0:
+		fade_in_left = maxf(0.0, fade_in_left - delta)
 	if blocking:
 		life_left = maxf(0.0, life_left - delta)
 		if life_left <= 0.0:
@@ -46,9 +49,9 @@ func intersects_segment(a: Vector2, b: Vector2) -> bool:
 
 
 func _draw() -> void:
-	var alpha := 0.38
+	var alpha := 1.0
+	if fade_in_left > 0.0:
+		alpha = 1.0 - (fade_in_left / HeistConfig.SMOKE_FADE_IN_TIME)
 	if not blocking:
-		alpha = 0.38 * (fade_left / HeistConfig.SMOKE_FADE_TIME)
-	draw_circle(Vector2.ZERO, radius, Color(0.55, 0.57, 0.60, alpha))
-	draw_circle(Vector2.ZERO, radius * 0.72, Color(0.70, 0.72, 0.74, alpha * 0.7))
-	draw_arc(Vector2.ZERO, radius, 0.0, TAU, 40, Color(0.40, 0.42, 0.45, alpha + 0.15), 3.0)
+		alpha = fade_left / HeistConfig.SMOKE_FADE_TIME
+	ArtPack.draw_centered(self, ArtPack.SMOKE_CLOUD, ArtPack.SIZE_SMOKE, 0.0, Color(1.0, 1.0, 1.0, alpha))

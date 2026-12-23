@@ -144,13 +144,13 @@ func cone_color() -> Color:
 	return color
 
 
+func sprite_texture() -> Texture2D:
+	return ArtPack.GUARD
+
+
 func _draw() -> void:
 	_draw_cone()
-	var half := HeistConfig.GUARD_RADIUS
-	draw_rect(Rect2(-half, -half, half * 2.0, half * 2.0), HeistConfig.COLOR_GUARD)
-	draw_rect(Rect2(-half, -half, half * 2.0, half * 2.0), Color(0.15, 0.02, 0.03), false, 2.0)
-	var notch := facing.normalized() * (half + 3.0)
-	draw_circle(notch, 3.0, Color(0.2, 0.04, 0.05))
+	ArtPack.draw_centered(self, ArtPack.GUARD, ArtPack.SIZE_GUARD, facing.angle())
 
 
 func _draw_cone() -> void:

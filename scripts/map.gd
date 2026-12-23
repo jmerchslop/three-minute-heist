@@ -90,29 +90,31 @@ func _spawn_walls() -> void:
 		add_child(body)
 
 
+func floor_texture() -> Texture2D:
+	return ArtPack.floor_for_layout(layout_id())
+
+
 func _draw() -> void:
-	draw_rect(Rect2(0.0, 0.0, HeistConfig.VIEW_WIDTH, HeistConfig.VIEW_HEIGHT), HeistConfig.COLOR_OUTSIDE)
-	var floor_rect := Rect2(
-		HeistConfig.BUILDING_LEFT,
-		HeistConfig.BUILDING_TOP,
-		HeistConfig.BUILDING_RIGHT - HeistConfig.BUILDING_LEFT,
-		HeistConfig.BUILDING_BOTTOM - HeistConfig.BUILDING_TOP
-	)
-	draw_rect(floor_rect, HeistConfig.COLOR_FLOOR)
+	texture_repeat = CanvasItem.TEXTURE_REPEAT_ENABLED
+	ArtPack.draw_tiled(self, floor_texture(), Rect2(0.0, 0.0, HeistConfig.VIEW_WIDTH, HeistConfig.VIEW_HEIGHT))
 
 	_draw_restricted_zones()
 	_draw_cable_trail()
 	_draw_gold_dust()
 	_draw_junction_box()
+	# Walls are drawn later by WallLayer so they sit above containers.
 	# Lens rings are drawn above the fog by Main.
 
+
+func draw_walls_on(item: CanvasItem) -> void:
+	item.texture_repeat = CanvasItem.TEXTURE_REPEAT_ENABLED
 	for rect in wall_rects:
 		if rect.position.x < 0.0 or rect.position.y < 0.0:
 			continue
 		if rect.end.x > HeistConfig.VIEW_WIDTH or rect.end.y > HeistConfig.VIEW_HEIGHT:
 			continue
-		draw_rect(rect, HeistConfig.COLOR_WALL)
-		draw_rect(rect, HeistConfig.COLOR_BLUEPRINT_WALL, false, 2.0)
+		ArtPack.draw_tiled(item, ArtPack.WALL_TILE, rect)
+		item.draw_rect(rect, HeistConfig.COLOR_BLUEPRINT_WALL, false, 2.0)
 
 
 func restricted_zones() -> Array:
@@ -156,14 +158,10 @@ func _draw_cable_trail() -> void:
 	var path: Array = layout.get("cable", HeistConfig.CABLE_PATH)
 	var cable := HeistConfig.COLOR_CABLE
 	var dash := HeistConfig.COLOR_CABLE_DASH
+	var alpha := 1.0
 	if cable_mode == "memory":
-		cable.a = HeistConfig.SCOUTED_OPACITY
-		dash.a = HeistConfig.SCOUTED_OPACITY
-	for i in range(path.size() - 1):
-		var a: Vector2 = path[i]
-		var b: Vector2 = path[i + 1]
-		draw_line(a, b, cable, 4.0)
-		_draw_dashes(a, b, dash)
+		alpha = HeistConfig.SCOUTED_OPACITY
+	_draw_cable_path(self, path, alpha)
 
 
 func _draw_dashes(a: Vector2, b: Vector2, dash_color: Color = HeistConfig.COLOR_CABLE_DASH) -> void:
@@ -199,25 +197,37 @@ func _draw_gold_dust() -> void:
 	if dust_mode == "hidden":
 		return
 	var origin: Vector2 = layout.get("gold_dust", HeistConfig.GOLD_DUST_POS)
-	var gold := HeistConfig.COLOR_GOLD
-	var scuff := HeistConfig.COLOR_SCUFF
-	if dust_mode == "memory":
-		gold.a = HeistConfig.SCOUTED_OPACITY
-		scuff.a = HeistConfig.SCOUTED_OPACITY
-	var flecks := [
-		Vector2(-10.0, -4.0),
-		Vector2(-4.0, 3.0),
-		Vector2(2.0, -6.0),
-		Vector2(8.0, 2.0),
-		Vector2(12.0, -2.0),
-		Vector2(-1.0, 8.0),
-		Vector2(6.0, 7.0),
-	]
-	for fleck in flecks:
-		draw_circle(origin + fleck, 2.2, gold)
-	draw_line(origin + Vector2(-14.0, 10.0), origin + Vector2(-2.0, 14.0), scuff, 2.0)
-	draw_line(origin + Vector2(0.0, 12.0), origin + Vector2(14.0, 9.0), scuff, 2.0)
-	draw_line(origin + Vector2(-8.0, 16.0), origin + Vector2(6.0, 18.0), scuff, 2.0)
+	var alpha := HeistConfig.SCOUTED_OPACITY if dust_mode == "memory" else 1.0
+	draw_texture_rect(ArtPack.GOLD_SCUFFS, Rect2(origin - ArtPack.SIZE_GOLD * 0.5, ArtPack.SIZE_GOLD), false, Color(1, 1, 1, alpha))
+
+
+func draw_cable_memory(item: CanvasItem, path: Array) -> void:
+	_draw_cable_path(item, path, HeistConfig.SCOUTED_OPACITY)
+
+
+func draw_gold_memory(item: CanvasItem, origin: Vector2) -> void:
+	item.draw_texture_rect(ArtPack.GOLD_SCUFFS, Rect2(origin - ArtPack.SIZE_GOLD * 0.5, ArtPack.SIZE_GOLD), false, Color(1, 1, 1, HeistConfig.SCOUTED_OPACITY))
+
+
+func _draw_cable_path(item: CanvasItem, path: Array, alpha: float) -> void:
+	var modulate := Color(1, 1, 1, alpha)
+	for i in range(path.size() - 1):
+		var a: Vector2 = path[i]
+		var b: Vector2 = path[i + 1]
+		var delta := b - a
+		var length := delta.length()
+		if length <= 0.0:
+			continue
+		var dir := delta / length
+		var angle := dir.angle()
+		var traveled := 0.0
+		while traveled < length:
+			var piece := minf(ArtPack.SIZE_CABLE.x, length - traveled)
+			var center := a + dir * (traveled + piece * 0.5)
+			item.draw_set_transform(center, angle, Vector2.ONE)
+			item.draw_texture_rect(ArtPack.CABLE_TILE, Rect2(-piece * 0.5, -ArtPack.SIZE_CABLE.y * 0.5, piece, ArtPack.SIZE_CABLE.y), false, modulate)
+			item.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+			traveled += ArtPack.SIZE_CABLE.x
 
 
 func _draw_lens_rings() -> void:

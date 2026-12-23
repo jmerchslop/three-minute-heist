@@ -47,6 +47,7 @@ var fx_overlay: Node2D
 var fog: CanvasLayer
 var scouted: Dictionary = {}
 var memory_layer: Node2D
+var wall_layer: Node2D
 var shortcuts_root: Node2D
 var drops_root: Node2D
 var shortcuts: Array = []
@@ -82,11 +83,25 @@ func _ready() -> void:
 	memory_layer.draw.connect(_draw_memory)
 	player.z_index = 50
 	player.z_as_relative = false
+	map.z_index = 0
+	containers_root.z_index = 1
+	van.z_index = 1
+	wall_layer = Node2D.new()
+	wall_layer.name = "WallLayer"
+	wall_layer.set_script(load("res://scripts/wall_layer.gd"))
+	wall_layer.z_index = 3
+	wall_layer.map = map
+	add_child(wall_layer)
+	effects_root.z_index = 4
+	cameras_root.z_index = 5
+	guards_root.z_index = 6
 	shortcuts_root = Node2D.new()
 	shortcuts_root.name = "Shortcuts"
+	shortcuts_root.z_index = 2
 	add_child(shortcuts_root)
 	drops_root = Node2D.new()
 	drops_root.name = "DroppedLoot"
+	drops_root.z_index = 2
 	add_child(drops_root)
 	start_new_run()
 	boot_ok = true
@@ -470,6 +485,8 @@ func _load_job(job_number: int, rebuild_actors: bool, restore_charges: bool) -> 
 	_clear_drops()
 	current_layout = JobShuffle.apply(Layouts.for_job(job_number), job_number, run_state.job_seed(job_number))
 	map.load_layout(current_layout)
+	if wall_layer:
+		wall_layer.queue_redraw()
 	scouted.clear()
 	if rebuild_actors or containers.is_empty():
 		_rebuild_containers()
@@ -1058,6 +1075,8 @@ func _update_fog() -> void:
 	if memory_layer:
 		memory_layer.queue_redraw()
 	map.queue_redraw()
+	if wall_layer:
+		wall_layer.queue_redraw()
 
 
 func clue_display_state(kind: String) -> String:
@@ -1111,6 +1130,8 @@ func _apply_live_visibility() -> void:
 	for cloud in smoke_clouds:
 		if cloud != null and is_instance_valid(cloud):
 			cloud.visible = is_in_player_sight(cloud.global_position)
+	for container in containers:
+		container.set_show_sprite(is_in_player_sight(container.global_position))
 	_apply_shortcut_draw_modes()
 
 
@@ -1119,16 +1140,9 @@ func _draw_memory() -> void:
 		return
 	var fade := HeistConfig.SCOUTED_OPACITY
 	if scouted.get("cable", false) and not _cable_in_sight():
-		var path: Array = current_layout.get("cable", [])
-		var cable := HeistConfig.COLOR_CABLE
-		cable.a = fade
-		for i in range(path.size() - 1):
-			memory_layer.draw_line(path[i], path[i + 1], cable, 4.0)
+		map.draw_cable_memory(memory_layer, current_layout.get("cable", []))
 	if scouted.get("dust", false) and not is_in_player_sight(current_layout.get("gold_dust", Vector2.ZERO)):
-		var dust: Vector2 = current_layout["gold_dust"]
-		var gold := HeistConfig.COLOR_GOLD
-		gold.a = fade
-		memory_layer.draw_circle(dust, 3.0, gold)
+		map.draw_gold_memory(memory_layer, current_layout["gold_dust"])
 	if scouted.get("junction", false) and not is_in_player_sight(current_layout.get("junction", Vector2.ZERO)):
 		var junction: Vector2 = current_layout["junction"]
 		memory_layer.draw_rect(Rect2(junction.x - 8.0, junction.y - 8.0, 16.0, 16.0), Color(0.45, 0.5, 0.58, fade))

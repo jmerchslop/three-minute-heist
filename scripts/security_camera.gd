@@ -118,20 +118,23 @@ func _update_facing() -> void:
 	facing = center_dir.rotated(deg_to_rad(sweep_offset))
 
 
+func sprite_texture() -> Texture2D:
+	return ArtPack.CAMERA
+
+
 func _draw() -> void:
 	if show_cone and not is_disabled():
 		_draw_cone()
-	var body := Color(0.22, 0.24, 0.28, HeistConfig.SCOUTED_OPACITY if muted else 1.0)
-	draw_rect(Rect2(-8.0, -6.0, 16.0, 12.0), body)
-	draw_rect(Rect2(-8.0, -6.0, 16.0, 12.0), Color(0.08, 0.09, 0.11), false, 1.5)
-	var lens_color := Color(0.25, 0.85, 0.95)
-	if breaker_off:
-		lens_color = Color(0.55, 0.12, 0.12)
-	elif is_disabled():
-		lens_color = Color(0.45, 0.47, 0.50)
+	var tint := Color.WHITE
+	if is_disabled():
+		tint = Color(0.45, 0.45, 0.45)
 	if muted:
-		lens_color.a = HeistConfig.SCOUTED_OPACITY
-	draw_circle(facing.normalized() * 8.0, 3.5, lens_color)
+		tint.a = HeistConfig.SCOUTED_OPACITY
+		tint = tint.lerp(Color(0.55, 0.62, 0.72, tint.a), 0.35)
+	ArtPack.draw_centered(self, ArtPack.CAMERA, ArtPack.SIZE_CAMERA, facing.angle(), tint)
+	if is_disabled():
+		var light := Color(0.55, 0.12, 0.12, HeistConfig.SCOUTED_OPACITY if muted else 1.0)
+		draw_circle(facing.normalized() * 10.0, 3.0, light)
 
 
 func _draw_cone() -> void:

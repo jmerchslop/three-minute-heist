@@ -171,22 +171,15 @@ func tick_flash(delta: float) -> void:
 		queue_redraw()
 
 
+func sprite_texture() -> Texture2D:
+	return ArtPack.THIEF_CRIMINAL if masked else ArtPack.THIEF_CIVILIAN
+
+
 func _draw() -> void:
-	if masked:
-		var body := HeistConfig.COLOR_PLAYER
-		if flash_left > 0.0:
-			body = Color(1.0, 1.0, 0.85)
-		draw_circle(Vector2.ZERO, HeistConfig.PLAYER_RADIUS, body)
-		draw_circle(Vector2.ZERO, HeistConfig.PLAYER_RADIUS, Color(0.05, 0.25, 0.28), false, 2.0)
-		var visor_dir := facing.normalized()
-		var side := Vector2(-visor_dir.y, visor_dir.x) * 8.0
-		var mid := visor_dir * 3.0
-		draw_line(mid - side, mid + side, Color(0.08, 0.10, 0.12), 4.0)
-	else:
-		draw_circle(Vector2.ZERO, HeistConfig.PLAYER_RADIUS, HeistConfig.COLOR_PLAYER_CASING)
-		draw_circle(Vector2.ZERO, HeistConfig.PLAYER_RADIUS, HeistConfig.COLOR_PLAYER_CASING_OUTLINE, false, 2.0)
-	var notch := facing.normalized() * (HeistConfig.PLAYER_RADIUS + 2.0)
-	draw_circle(notch, 3.5, Color(0.08, 0.35, 0.38) if masked else Color(0.28, 0.36, 0.46))
+	var tint := Color.WHITE
+	if flash_left > 0.0:
+		tint = Color(1.0, 1.0, 0.85)
+	ArtPack.draw_centered(self, sprite_texture(), ArtPack.SIZE_THIEF, facing.angle(), tint)
 	if is_overloaded():
 		var back := -facing.normalized() * 10.0
 		draw_rect(Rect2(back.x - 6.0, back.y - 6.0, 12.0, 12.0), HeistConfig.COLOR_OVERLOAD)

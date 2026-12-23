@@ -13,6 +13,7 @@ var wired: bool = false
 var opened: bool = false
 var crack_progress: float = 0.0
 var display_name: String = "Drawer"
+var show_sprite: bool = true
 
 
 func setup(p_kind: Kind, p_pos: Vector2, payout_mult: float = 1.0, hold_mult: float = 1.0) -> void:
@@ -58,13 +59,50 @@ func is_safe_looking() -> bool:
 	return kind != Kind.DRAWER
 
 
-func _draw() -> void:
+func sprite_texture() -> Texture2D:
 	if kind == Kind.DRAWER:
-		_draw_drawer()
+		return ArtPack.DRAWER_OPEN if opened else ArtPack.DRAWER_CLOSED
+	if kind == Kind.MAIN_WIRED:
+		return ArtPack.MAIN_SAFE_OPEN if opened else ArtPack.MAIN_SAFE_CLOSED
+	return ArtPack.SAFE_OPEN if opened else ArtPack.SAFE_CLOSED
+
+
+func sprite_size() -> Vector2:
+	if kind == Kind.DRAWER:
+		return ArtPack.SIZE_DRAWER
+	if kind == Kind.MAIN_WIRED:
+		return ArtPack.SIZE_MAIN_SAFE
+	return ArtPack.SIZE_SAFE
+
+
+func set_show_sprite(value: bool) -> void:
+	if show_sprite == value:
+		return
+	show_sprite = value
+	queue_redraw()
+
+
+func _draw() -> void:
+	if show_sprite:
+		ArtPack.draw_centered(self, sprite_texture(), sprite_size())
+	elif kind == Kind.DRAWER:
+		_draw_drawer_outline()
 	else:
-		_draw_safe()
+		_draw_safe_outline()
 	if crack_progress > 0.0 and not opened:
 		_draw_progress_ring()
+
+
+func _draw_drawer_outline() -> void:
+	draw_rect(Rect2(-16.0, -10.0, 32.0, 20.0), HeistConfig.COLOR_BLUEPRINT_WALL, false, 2.0)
+	if opened:
+		draw_line(Vector2(-16.0, -10.0), Vector2(16.0, -18.0), HeistConfig.COLOR_BLUEPRINT_OUTLINE, 2.0)
+
+
+func _draw_safe_outline() -> void:
+	draw_rect(Rect2(-16.0, -16.0, 32.0, 32.0), HeistConfig.COLOR_BLUEPRINT_WALL, false, 2.0)
+	if opened:
+		draw_line(Vector2(-16.0, -16.0), Vector2(18.0, -26.0), HeistConfig.COLOR_BLUEPRINT_OUTLINE, 2.0)
 
 
 func _draw_drawer() -> void:

@@ -29,6 +29,8 @@ var banner_pill: ColorRect
 var trespass_pill: ColorRect
 var toast_pill: ColorRect
 var prompt_pill: ColorRect
+var bag_pill: ColorRect
+var controls_pill: ColorRect
 var overload_badge: Label
 var overload_pill: ColorRect
 var last_greed_bonus: int = 0
@@ -45,7 +47,8 @@ func _ready() -> void:
 	job_label = _make_label(Vector2(16.0, 12.0), 18, Color(0.08, 0.12, 0.18))
 	phase_label = _make_label(Vector2(280.0, 12.0), 20, Color(0.08, 0.12, 0.18))
 	phase_label.visible = false
-	bag_label = _make_label(Vector2(980.0, 12.0), 18, Color(0.08, 0.12, 0.18))
+	bag_pill = _make_pill(Vector2(968.0, 8.0), Vector2(300.0, 26.0), Color(0.06, 0.08, 0.12, 0.82))
+	bag_label = _make_label(Vector2(980.0, 12.0), 18, Color(0.96, 0.97, 0.94))
 	bag_label.size = Vector2(284.0, 24.0)
 	bag_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	overload_pill = _make_pill(Vector2(900.0, 38.0), Vector2(360.0, 22.0), Color(0.18, 0.12, 0.02, 0.92))
@@ -83,7 +86,8 @@ func _ready() -> void:
 	toast_label = _make_label(Vector2(250.0, 560.0), 16, Color(0.95, 0.82, 0.28))
 	toast_label.size = Vector2(780.0, 24.0)
 	toast_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	controls_label = _make_label(Vector2(700.0, 688.0), 13, Color(0.12, 0.16, 0.22))
+	controls_pill = _make_pill(Vector2(688.0, 684.0), Vector2(580.0, 26.0), Color(0.06, 0.08, 0.12, 0.82))
+	controls_label = _make_label(Vector2(700.0, 688.0), 13, Color(0.96, 0.97, 0.94))
 	controls_label.size = Vector2(560.0, 22.0)
 	controls_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	prompt_pill = _make_pill(Vector2(0.0, 0.0), Vector2(180.0, 24.0), Color(0.08, 0.09, 0.12, 0.92))
@@ -140,8 +144,10 @@ func tick_hud(delta: float) -> void:
 		_lights.queue_redraw()
 	if _gadgets:
 		_gadgets.queue_redraw()
-	if _lights:
-		_lights.queue_redraw()
+	if bag_pill:
+		bag_pill.visible = bag_label.text != ""
+	if controls_pill:
+		controls_pill.visible = controls_label.visible and controls_label.text != ""
 
 
 func set_job_text(text: String) -> void:
@@ -172,7 +178,7 @@ func show_casing(bag_text: String, trespassing: bool) -> void:
 	trespass_pill.visible = trespassing
 	banner_pill.visible = true
 	bag_label.text = bag_text
-	bag_label.add_theme_color_override("font_color", Color(0.08, 0.12, 0.18))
+	bag_label.add_theme_color_override("font_color", Color(0.96, 0.97, 0.94))
 	countdown_label.text = ""
 	banner_label.text = ""
 	result_label.text = ""
@@ -225,7 +231,7 @@ func show_alarm(bag_text: String, countdown: float, banner_left: float, countdow
 	controls_label.text = HeistConfig.CONTROLS_HEIST
 	controls_label.visible = true
 	bag_label.text = bag_text
-	bag_label.add_theme_color_override("font_color", Color(0.35, 0.05, 0.05))
+	bag_label.add_theme_color_override("font_color", Color(1.0, 0.86, 0.86))
 	if countdown_paused:
 		countdown_label.text = "PAUSED"
 		countdown_label.add_theme_color_override("font_color", Color(0.25, 0.55, 0.95))
@@ -426,6 +432,8 @@ func _style_phase_banner(mode: String) -> void:
 
 func set_controls_visible(visible: bool) -> void:
 	controls_label.visible = visible
+	if controls_pill:
+		controls_pill.visible = visible
 
 
 func _format_cash(amount: int) -> String:

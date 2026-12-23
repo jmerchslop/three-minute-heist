@@ -31,12 +31,13 @@ func player_inside(player: Node2D) -> bool:
 	return false
 
 
+func sprite_texture() -> Texture2D:
+	return ArtPack.GETAWAY_VAN
+
+
 func _draw() -> void:
 	var size := HeistConfig.VAN_ZONE_SIZE
 	var rect := Rect2(-size.x * 0.5, -size.y * 0.5, size.x, size.y)
-	draw_rect(rect, Color(0.18, 0.55, 0.24, 0.35))
+	draw_rect(rect, Color(0.18, 0.55, 0.24, 0.18))
 	draw_rect(rect, HeistConfig.COLOR_VAN_ZONE, false, 3.0)
-	draw_rect(Rect2(-28.0, -16.0, 56.0, 32.0), HeistConfig.COLOR_VAN)
-	draw_rect(Rect2(-28.0, -16.0, 56.0, 32.0), Color(0.08, 0.28, 0.10), false, 2.0)
-	var font := ThemeDB.fallback_font
-	draw_string(font, Vector2(-16.0, 5.0), "VAN", HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Color(0.05, 0.15, 0.06))
+	ArtPack.draw_centered(self, ArtPack.GETAWAY_VAN, ArtPack.SIZE_VAN, ArtPack.VAN_ANGLE)
