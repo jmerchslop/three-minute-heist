@@ -28,7 +28,7 @@ func rebuild(player: Node2D, walls: Array) -> void:
 	var step := deg_to_rad(HeistConfig.VISION_RAY_STEP_DEG)
 	var a := 0.0
 	while a < TAU:
-		angles.append(a)
+		angles.append(fposmod(a, TAU))
 		a += step
 	for rect in walls:
 		var r: Rect2 = rect
@@ -40,9 +40,9 @@ func rebuild(player: Node2D, walls: Array) -> void:
 			if origin.distance_to(corner) > HeistConfig.VISION_RADIUS + 8.0:
 				continue
 			var base: float = (corner - origin).angle()
-			angles.append(base - 0.002)
-			angles.append(base)
-			angles.append(base + 0.002)
+			angles.append(fposmod(base - 0.002, TAU))
+			angles.append(fposmod(base, TAU))
+			angles.append(fposmod(base + 0.002, TAU))
 	angles = _dedupe_angles(angles)
 	var hits: Array = []
 	for ang in angles:
@@ -71,11 +71,18 @@ func is_in_sight(point: Vector2, origin: Vector2) -> bool:
 
 
 func _dedupe_angles(angles: Array[float]) -> Array[float]:
-	angles.sort()
-	var kept: Array[float] = []
+	var wrapped_angles: Array[float] = []
 	for ang in angles:
-		if kept.is_empty() or absf(ang - kept[kept.size() - 1]) > HeistConfig.VISION_ANGLE_EPSILON:
-			kept.append(ang)
+		wrapped_angles.append(fposmod(ang, TAU))
+	wrapped_angles.sort()
+	var kept: Array[float] = []
+	for wrapped in wrapped_angles:
+		if kept.is_empty() or absf(wrapped - kept[kept.size() - 1]) > HeistConfig.VISION_ANGLE_EPSILON:
+			kept.append(wrapped)
+	if kept.size() >= 2:
+		var wrap_gap := (kept[0] + TAU) - kept[kept.size() - 1]
+		if wrap_gap <= HeistConfig.VISION_ANGLE_EPSILON:
+			kept.remove_at(kept.size() - 1)
 	return kept
 
 

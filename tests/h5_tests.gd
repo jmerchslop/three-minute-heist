@@ -26,6 +26,7 @@ func _run_all() -> void:
 	await test_restricted_follows_main_safe()
 	await test_sight_polygon_fits_shader_and_spans_quadrants()
 	await test_unscouted_clues_hidden_until_seen()
+	await test_sight_polygon_does_not_wrap_or_self_intersect()
 	_free_main()
 
 
@@ -262,6 +263,65 @@ func test_unscouted_clues_hidden_until_seen() -> void:
 	_check(main.clue_display_state("cable") == "memory", "scouted cable stays softly visible")
 	_check(main.clue_display_state("dust") == "memory", "scouted gold dust stays softly visible")
 	_check(main.clue_display_state("junction") == "memory", "scouted junction box stays softly visible")
+
+
+func test_sight_polygon_does_not_wrap_or_self_intersect() -> void:
+	await load_main()
+	for job_number in [1, 2, 3]:
+		main.run_state.job_number = job_number
+		main.reset_heist()
+		await _wait_physics()
+		main._update_fog()
+		var origin: Vector2 = main.player.global_position
+		var poly: PackedVector2Array = main.fog.polygon
+		_check(poly.size() >= 3, "Job %d sight polygon has enough points" % job_number)
+		var prev := -0.0001
+		var ordered := true
+		for point in poly:
+			var ang := fposmod((point - origin).angle(), TAU)
+			if ang + 0.0001 < prev:
+				ordered = false
+			prev = ang
+		_check(ordered, "Job %d sight polygon angles stay in order with no wrap" % job_number)
+		_check(not _polygon_self_intersects(poly), "Job %d sight polygon has no crossing edges" % job_number)
+		_check(_shader_point_inside(origin, poly), "Job %d player stands inside the sight polygon" % job_number)
+
+
+func _shader_point_inside(p: Vector2, poly: PackedVector2Array) -> bool:
+	var inside := false
+	var j := poly.size() - 1
+	for i in poly.size():
+		var a: Vector2 = poly[i]
+		var b: Vector2 = poly[j]
+		if ((a.y > p.y) != (b.y > p.y)) and (p.x < (b.x - a.x) * (p.y - a.y) / (b.y - a.y + 0.0001) + a.x):
+			inside = not inside
+		j = i
+	return inside
+
+
+func _polygon_self_intersects(poly: PackedVector2Array) -> bool:
+	var n := poly.size()
+	for i in n:
+		var a1: Vector2 = poly[i]
+		var a2: Vector2 = poly[(i + 1) % n]
+		for j in range(i + 1, n):
+			if abs(i - j) <= 1:
+				continue
+			if i == 0 and j == n - 1:
+				continue
+			var b1: Vector2 = poly[j]
+			var b2: Vector2 = poly[(j + 1) % n]
+			if _segments_cross(a1, a2, b1, b2):
+				return true
+	return false
+
+
+func _segments_cross(a1: Vector2, a2: Vector2, b1: Vector2, b2: Vector2) -> bool:
+	var d1 := (a2 - a1).cross(b1 - a1)
+	var d2 := (a2 - a1).cross(b2 - a1)
+	var d3 := (b2 - b1).cross(a1 - b1)
+	var d4 := (b2 - b1).cross(a2 - b1)
+	return d1 * d2 < 0.0 and d3 * d4 < 0.0
 
 
 func load_main() -> void:
