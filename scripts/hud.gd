@@ -36,6 +36,8 @@ var escape_pill: ColorRect
 var escape_callout: Label
 var floor_banner_pill: ColorRect
 var floor_banner: Label
+var vault_pill: ColorRect
+var vault_tracker: Label
 var overload_badge: Label
 var overload_pill: ColorRect
 var last_greed_bonus: int = 0
@@ -100,6 +102,11 @@ func _ready() -> void:
 	floor_banner.size = Vector2(300.0, 28.0)
 	floor_banner.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	floor_banner.visible = false
+	vault_pill = _make_pill(Vector2(968.0, 64.0), Vector2(300.0, 24.0), Color(0.06, 0.08, 0.12, 0.82))
+	vault_tracker = _make_label(Vector2(980.0, 66.0), 15, HeistConfig.COLOR_CLUE)
+	vault_tracker.size = Vector2(284.0, 20.0)
+	vault_tracker.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	vault_tracker.text = "VAULT: _ - _ - _"
 	toast_pill = _make_pill(Vector2(250.0, 556.0), Vector2(780.0, 30.0), Color(0.08, 0.09, 0.12, 0.92))
 	toast_pill.visible = false
 	toast_label = _make_label(Vector2(250.0, 560.0), 16, Color(0.95, 0.82, 0.28))
@@ -418,6 +425,16 @@ func set_escape_callout(show_callout: bool) -> void:
 	escape_pill.visible = show_callout
 	escape_callout.visible = show_callout
 	escape_callout.text = HeistConfig.ESCAPE_CALLOUT if show_callout else ""
+
+
+func set_vault_tracker(text: String, complete: bool, opened: bool) -> void:
+	if vault_tracker == null:
+		return
+	vault_tracker.visible = text != ""
+	vault_pill.visible = text != ""
+	vault_tracker.text = text
+	var color := HeistConfig.COLOR_VAULT_TRIM if complete or opened else HeistConfig.COLOR_CLUE
+	vault_tracker.add_theme_color_override("font_color", color)
 
 
 func show_floor_banner(text: String) -> void:

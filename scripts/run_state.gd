@@ -34,6 +34,15 @@ func start_new_run() -> void:
 	bag_tier = HeistConfig.BAG_TIER_STANDARD
 
 
+func set_run_seed(seed: int) -> void:
+	run_seed = seed
+	job_seed_override = -1
+
+
+func vault_seed(building: int) -> int:
+	return int(run_seed) * 1009 + building * 4243 + 91
+
+
 func job_seed(job_number: int) -> int:
 	if job_seed_override >= 0:
 		return job_seed_override

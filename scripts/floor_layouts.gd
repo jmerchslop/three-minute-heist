@@ -14,6 +14,32 @@ static func floor1_stairs(job_number: int) -> Array:
 			return [_stair("up", Vector2(1120.0, 500.0), 2, Vector2(170.0, 450.0))]
 
 
+static func vault_pos(job_number: int) -> Vector2:
+	match job_number:
+		2:
+			return Vector2(1160.0, 520.0)
+		3:
+			return Vector2(1100.0, 500.0)
+		_:
+			return Vector2(1100.0, 500.0)
+
+
+static func clue_spots(job_number: int, floor_number: int) -> Array:
+	if floor_number >= 3:
+		return []
+	if job_number == 2:
+		if floor_number == 1:
+			return [Vector2(400.0, 180.0), Vector2(640.0, 300.0), Vector2(880.0, 180.0), Vector2(640.0, 460.0)]
+		return [Vector2(400.0, 180.0), Vector2(700.0, 180.0), Vector2(500.0, 360.0), Vector2(800.0, 360.0)]
+	if job_number == 3:
+		if floor_number == 1:
+			return [Vector2(480.0, 200.0), Vector2(800.0, 200.0), Vector2(480.0, 420.0), Vector2(800.0, 420.0)]
+		return [Vector2(480.0, 180.0), Vector2(800.0, 180.0), Vector2(760.0, 400.0), Vector2(640.0, 500.0)]
+	if floor_number == 1:
+		return [Vector2(320.0, 180.0), Vector2(760.0, 180.0), Vector2(320.0, 470.0), Vector2(860.0, 360.0)]
+	return [Vector2(300.0, 160.0), Vector2(700.0, 160.0), Vector2(560.0, 360.0), Vector2(980.0, 500.0)]
+
+
 static func for_floor(job_number: int, floor_number: int) -> Dictionary:
 	match job_number:
 		2:

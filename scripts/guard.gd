@@ -14,6 +14,9 @@ var detection_tint: float = 0.0
 var player_ref: Node2D = null
 var patrol_speed: float = HeistConfig.GUARD_SPEED
 var calm_cone: bool = false
+var investigate_pos: Vector2 = Vector2.ZERO
+var investigate_left: float = 0.0
+var investigating: bool = false
 
 
 func setup(patrol: Array, p_watch_safe: Vector2, p_patrol_speed: float = HeistConfig.GUARD_SPEED) -> void:
@@ -40,6 +43,8 @@ func reset_guard() -> void:
 	if waypoints.size() > 0:
 		global_position = waypoints[0]["pos"]
 	velocity = Vector2.ZERO
+	investigating = false
+	investigate_left = 0.0
 	queue_redraw()
 
 
@@ -58,10 +63,19 @@ func current_speed() -> float:
 	return patrol_speed
 
 
+func investigate(pos: Vector2) -> void:
+	investigating = true
+	investigate_pos = pos
+	investigate_left = 0.0
+
+
 func tick_patrol(delta: float) -> void:
 	if frozen or waypoints.is_empty():
 		velocity = Vector2.ZERO
 		queue_redraw()
+		return
+	if investigating:
+		_tick_investigate(delta)
 		return
 
 	if pause_left > 0.0:
@@ -97,6 +111,25 @@ func tick_patrol(delta: float) -> void:
 		velocity = facing * speed
 	move_and_slide()
 	queue_redraw()
+
+
+func _tick_investigate(delta: float) -> void:
+	var to_target := investigate_pos - global_position
+	if investigate_left <= 0.0 and to_target.length() > 8.0:
+		facing = to_target.normalized()
+		velocity = facing * current_speed()
+		move_and_slide()
+		queue_redraw()
+		return
+	if investigate_left <= 0.0:
+		investigate_left = HeistConfig.GUARD_INVESTIGATE_TIME
+	investigate_left = maxf(0.0, investigate_left - delta)
+	facing = Vector2.RIGHT.rotated((HeistConfig.GUARD_INVESTIGATE_TIME - investigate_left) * 2.4)
+	velocity = Vector2.ZERO
+	move_and_slide()
+	queue_redraw()
+	if investigate_left <= 0.0:
+		investigating = false
 
 
 func can_see(target: Node2D) -> bool:

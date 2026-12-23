@@ -28,6 +28,9 @@ static func for_floor(job_number: int, floor_number: int) -> Dictionary:
 		var keep := int(HeistConfig.FLOOR_GUARDS[job_number][0])
 		layout["base_patrols"] = layout["base_patrols"].slice(0, keep)
 		layout["patrols"] = layout["patrols"].slice(0, keep)
+	layout["clue_spots"] = FloorLayouts.clue_spots(job_number, floor_number)
+	if floor_number == 3:
+		layout["vault_pos"] = FloorLayouts.vault_pos(job_number)
 	return layout
 
 

@@ -388,6 +388,24 @@ const COLOR_STAIR_STEP := Color(0.30, 0.70, 0.70)
 const COLOR_STAIR_ARROW := Color(0.95, 0.70, 0.25)
 const ESCAPE_CALLOUT := "ESCAPE: HEAD DOWN TO FLOOR 1 VAN"
 
+# Grand Vault and code clues
+const VAULT_RANGE := 40.0
+const CLUE_RANGE := 40.0
+const VAULT_DISPLAY := Vector2(70.0, 70.0)
+const VAULT_SLOTS := 1
+const VAULT_PAYOUTS := [0, 2500, 4000, 6000]
+const VAULT_PING_RADIUS := 220.0
+const VAULT_PING_TIME := 0.8
+const VAULT_WRONG_CLEAR := 0.6
+const VAULT_BANNER_TIME := 3.0
+const GUARD_INVESTIGATE_TIME := 3.0
+const CLUE_TOAST := "CLUE: Code Clues reveal digits of the Floor 3 Vault code!"
+const VAULT_DROP_TOAST := "BAG FULL - VAULT LOOT DROPPED"
+const COLOR_VAULT_TRIM := Color(0.90, 0.72, 0.25)
+const COLOR_CLUE := Color(0.98, 0.76, 0.30)
+const COLOR_KEYPAD_NAVY := Color(0.08, 0.12, 0.22)
+const COLOR_KEYPAD_BAD := Color(0.90, 0.25, 0.25)
+
 const FLOOR_GUARDS := [
 	[],
 	[1, 1, 1],

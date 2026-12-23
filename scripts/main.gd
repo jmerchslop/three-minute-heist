@@ -68,6 +68,18 @@ var stair_pending: Dictionary = {}
 var stair_cooldown_left: float = 0.0
 var arrival_grace_left: float = 0.0
 var floor_banner_left: float = 0.0
+var vault_code: String = ""
+var vault_clues: Array = []
+var vault_opened: bool = false
+var vault_looted: bool = false
+var clue_intro_shown: bool = false
+var grand_vault: Node2D
+var clue_nodes: Array = []
+var keypad: CanvasLayer
+var keypad_open: bool = false
+var vault_banner_left: float = 0.0
+var vault_ping_left: float = 0.0
+var vault_wrong_left: float = 0.0
 
 
 func _ready() -> void:
@@ -123,12 +135,26 @@ func _ready() -> void:
 	stair_fade.color = Color(0.02, 0.03, 0.06, 0.0)
 	stair_fade.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	stair_fade_layer.add_child(stair_fade)
+	keypad = CanvasLayer.new()
+	keypad.set_script(load("res://scripts/vault_keypad.gd"))
+	keypad.name = "VaultKeypad"
+	add_child(keypad)
+	keypad.digit_pressed.connect(_on_keypad_digit)
+	keypad.clear_pressed.connect(_on_keypad_clear)
+	keypad.enter_pressed.connect(_on_keypad_enter)
+	keypad.close_pressed.connect(close_keypad)
 	drops_root = Node2D.new()
 	drops_root.name = "DroppedLoot"
 	drops_root.z_index = 2
 	add_child(drops_root)
 	start_new_run()
 	boot_ok = true
+
+
+func _input(event: InputEvent) -> void:
+	if keypad_open and event is InputEventKey:
+		if _handle_keypad_input(event):
+			get_viewport().set_input_as_handled()
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -176,6 +202,13 @@ func simulate(delta: float) -> void:
 	_tick_stairs(delta)
 	if stair_phase != "":
 		playing = false
+	if keypad_open:
+		playing = false
+		keypad.tick_keypad(delta)
+		if vault_wrong_left > 0.0:
+			vault_wrong_left = maxf(0.0, vault_wrong_left - delta)
+			if vault_wrong_left <= 0.0:
+				keypad.clear_entry()
 	_update_mask(delta)
 	_update_interact(delta, playing)
 	player.tick_move(delta, playing and not player.cracking and shortcut_hold_target == null)
@@ -186,6 +219,7 @@ func simulate(delta: float) -> void:
 	for camera in cameras:
 		camera.tick_camera(delta)
 	_tick_effects(delta)
+	_tick_vault_fx(delta)
 	_tick_cash_pops(delta)
 	_tick_toasts(delta)
 	_tick_drops(delta)
@@ -339,6 +373,7 @@ func try_escape() -> bool:
 func force_bust() -> void:
 	if phase == Phase.ESCAPED or phase == Phase.BUSTED or phase == Phase.SHOP or phase == Phase.RUN_COMPLETE:
 		return
+	close_keypad()
 	phase = Phase.BUSTED
 	countdown_running = false
 	map.set_lens_active(false)
@@ -532,8 +567,12 @@ func _load_job(job_number: int, rebuild_actors: bool, restore_charges: bool) -> 
 	stair_cooldown_left = 0.0
 	arrival_grace_left = 0.0
 	floor_banner_left = 0.0
+	vault_banner_left = 0.0
+	vault_ping_left = 0.0
+	close_keypad()
 	if stair_fade:
 		stair_fade.color.a = 0.0
+	_build_vault_state(job_number)
 	_build_floor_states(job_number)
 	_show_floor(1, false)
 	player.reset_player(current_layout["spawn"])
@@ -659,8 +698,9 @@ func _update_interact(delta: float, playing: bool) -> void:
 		return
 	if phase == Phase.CASING:
 		_cancel_holds()
-		if Input.is_action_just_pressed("interact"):
-			_try_use_stairs()
+	if Input.is_action_just_pressed("interact"):
+		if not _try_use_stairs():
+			_try_read_clue()
 		return
 	if not _heist_live():
 		_cancel_holds()
@@ -686,7 +726,10 @@ func _update_interact(delta: float, playing: bool) -> void:
 		return
 	_cancel_holds()
 	if Input.is_action_just_pressed("interact"):
-		_try_use_stairs()
+		if _near_vault():
+			_try_open_keypad()
+		elif not _try_use_stairs():
+			_try_read_clue()
 
 
 func _update_crack(delta: float, playing: bool) -> void:
@@ -1016,7 +1059,11 @@ func _refresh_hud() -> void:
 	hud.set_overload_badge(_job_active() and player.is_overloaded())
 	hud.set_controls_drop(player.is_overloaded(), phase == Phase.MASKED_UP or phase == Phase.ALARM)
 	hud.set_escape_callout(_escape_callout_visible())
-	if floor_banner_left > 0.0:
+	hud.set_vault_tracker(_vault_tracker_text(), _vault_code_complete(), vault_opened)
+	if vault_banner_left > 0.0:
+		var payout := int(HeistConfig.VAULT_PAYOUTS[run_state.job_number])
+		hud.show_floor_banner("VAULT CRACKED! +$%s - RUN TO FLOOR 1 VAN!" % _format_cash(payout))
+	elif floor_banner_left > 0.0:
 		hud.show_floor_banner("FLOOR %d" % floor_number)
 	else:
 		hud.show_floor_banner("")
@@ -1079,9 +1126,19 @@ func _refresh_world_prompt() -> void:
 				gold = true
 		else:
 			var stair := _nearest_stair()
+			var clue := _nearest_clue()
 			if stair != null:
 				anchor = stair.global_position + Vector2(-70.0, -48.0)
 				text = _stair_prompt(stair)
+			elif _near_vault():
+				anchor = grand_vault.global_position + Vector2(-90.0, -58.0)
+				if phase == Phase.CASING:
+					text = "GO CRIMINAL [HOLD SPACE] TO CRACK VAULT"
+				else:
+					text = "[E] ENTER VAULT CODE"
+			elif clue != null and not clue.read:
+				anchor = clue.global_position + Vector2(-80.0, -42.0)
+				text = "[E] INSPECT CODE CLUE"
 	if player.mask_progress > 0.0 and phase == Phase.CASING:
 		text = "GOING CRIMINAL..."
 		anchor = player.global_position + Vector2(-60.0, -52.0)
@@ -1178,6 +1235,14 @@ func _scout_clues() -> void:
 	for stair in stair_nodes:
 		if stair != null and is_instance_valid(stair) and is_in_player_sight(stair.global_position):
 			stair.scouted = true
+	if grand_vault != null and is_instance_valid(grand_vault) and is_in_player_sight(grand_vault.global_position):
+		grand_vault.scouted = true
+	for clue in clue_nodes:
+		if clue != null and is_instance_valid(clue) and is_in_player_sight(clue.global_position):
+			clue.scouted = true
+			if not clue_intro_shown:
+				clue_intro_shown = true
+				_queue_toast(HeistConfig.CLUE_TOAST, HeistConfig.CLUE_TOAST_TIME)
 
 
 func _apply_live_visibility() -> void:
@@ -1204,6 +1269,22 @@ func _apply_live_visibility() -> void:
 			stair.set_draw_mode("memory")
 		else:
 			stair.set_draw_mode("hidden")
+	if grand_vault != null and is_instance_valid(grand_vault):
+		if is_in_player_sight(grand_vault.global_position):
+			grand_vault.set_draw_mode("live")
+		elif grand_vault.scouted:
+			grand_vault.set_draw_mode("memory")
+		else:
+			grand_vault.set_draw_mode("hidden")
+	for clue in clue_nodes:
+		if clue == null or not is_instance_valid(clue):
+			continue
+		if is_in_player_sight(clue.global_position):
+			clue.set_draw_mode("live")
+		elif clue.scouted:
+			clue.set_draw_mode("memory")
+		else:
+			clue.set_draw_mode("hidden")
 
 
 func _draw_memory() -> void:
@@ -1230,6 +1311,9 @@ func _draw_memory() -> void:
 func _draw_fx() -> void:
 	if emp_ring_radius > 0.0:
 		fx_overlay.draw_arc(player.global_position, emp_ring_radius, 0.0, TAU, 48, Color(0.25, 0.65, 1.0, 0.95), 3.0)
+	if vault_ping_left > 0.0 and grand_vault != null and is_instance_valid(grand_vault):
+		var ping_t := 1.0 - (vault_ping_left / HeistConfig.VAULT_PING_TIME)
+		fx_overlay.draw_arc(grand_vault.global_position, HeistConfig.VAULT_PING_RADIUS * ping_t, 0.0, TAU, 40, Color(0.95, 0.35, 0.25, 1.0 - ping_t), 3.0)
 	var font := ThemeDB.fallback_font
 	for pop in cash_pops:
 		var life := float(pop["life"])
@@ -1697,6 +1781,11 @@ func _save_floor_state() -> void:
 	for stair in stair_nodes:
 		stair_state.append(stair.scouted)
 	state["stairs"] = stair_state
+	state["vault_scouted"] = grand_vault != null and is_instance_valid(grand_vault) and grand_vault.scouted
+	var clue_scouted: Array = []
+	for clue in clue_nodes:
+		clue_scouted.append(clue != null and is_instance_valid(clue) and clue.scouted)
+	state["clue_scouted"] = clue_scouted
 
 
 func _show_floor(floor_n: int, restore: bool) -> void:
@@ -1751,6 +1840,7 @@ func _show_floor(floor_n: int, restore: bool) -> void:
 			drop.scouted = bool(drop_data["scouted"])
 			dropped_items.append(drop)
 	van.visible = floor_n == 1
+	_rebuild_vault_and_clues()
 	toast_queue.clear()
 	toast_left = 0.0
 	hud.set_toast("")
@@ -1774,6 +1864,235 @@ func _rebuild_stairs() -> void:
 		stair.setup(str(data["dir"]), data["pos"])
 		stair.set_meta("data", data)
 		stair_nodes.append(stair)
+
+
+func _build_vault_state(job_number: int) -> void:
+	var seed := run_state.vault_seed(job_number)
+	vault_code = VaultCode.code_for(seed)
+	var floor1: Dictionary = Layouts.for_floor(job_number, 1)
+	var floor2: Dictionary = Layouts.for_floor(job_number, 2)
+	vault_clues = VaultCode.assign_clues(seed, floor1.get("clue_spots", []), floor2.get("clue_spots", []))
+	vault_opened = false
+	vault_looted = false
+	clue_intro_shown = false
+
+
+func _rebuild_vault_and_clues() -> void:
+	if grand_vault != null and is_instance_valid(grand_vault):
+		grand_vault.queue_free()
+	grand_vault = null
+	for clue in clue_nodes:
+		if clue != null and is_instance_valid(clue):
+			clue.queue_free()
+	clue_nodes.clear()
+	if floor_number == 3 and current_layout.has("vault_pos"):
+		grand_vault = Node2D.new()
+		grand_vault.set_script(load("res://scripts/grand_vault.gd"))
+		add_child(grand_vault)
+		grand_vault.z_index = 1
+		grand_vault.setup(current_layout["vault_pos"])
+		grand_vault.opened = vault_opened
+		if floor_states.size() >= floor_number:
+			grand_vault.scouted = bool(floor_states[floor_number - 1].get("vault_scouted", false))
+	var saved_clue_scouted: Array = []
+	if floor_states.size() >= floor_number:
+		saved_clue_scouted = floor_states[floor_number - 1].get("clue_scouted", [])
+	for clue in vault_clues:
+		if int(clue["floor"]) != floor_number:
+			continue
+		var node := Node2D.new()
+		node.set_script(load("res://scripts/code_clue.gd"))
+		add_child(node)
+		node.z_index = 1
+		node.setup(clue["pos"], int(clue["digit"]))
+		node.read = bool(clue["read"])
+		if clue_nodes.size() < saved_clue_scouted.size():
+			node.scouted = bool(saved_clue_scouted[clue_nodes.size()])
+		clue_nodes.append(node)
+
+
+func _vault_tracker_text() -> String:
+	if not _job_active():
+		return ""
+	if vault_opened:
+		return "VAULT: OPEN"
+	var parts: Array[String] = []
+	for i in 3:
+		var found := "_"
+		for clue in vault_clues:
+			if bool(clue["read"]) and int(clue["digit"]) == i:
+				found = vault_code[i]
+		parts.append(found)
+	return "VAULT: %s - %s - %s" % [parts[0], parts[1], parts[2]]
+
+
+func _vault_known_text() -> String:
+	return _vault_tracker_text().trim_prefix("VAULT: ")
+
+
+func _vault_code_complete() -> bool:
+	for clue in vault_clues:
+		if not bool(clue["read"]):
+			return false
+	return vault_clues.size() == 3
+
+
+func _near_vault() -> bool:
+	if grand_vault == null or not is_instance_valid(grand_vault) or vault_opened:
+		return false
+	return player.global_position.distance_to(grand_vault.global_position) <= HeistConfig.VAULT_RANGE
+
+
+func _nearest_clue() -> Node2D:
+	var best: Node2D = null
+	var best_dist := HeistConfig.CLUE_RANGE
+	for clue in clue_nodes:
+		if clue == null or not is_instance_valid(clue):
+			continue
+		var dist := player.global_position.distance_to(clue.global_position)
+		if dist <= best_dist:
+			best_dist = dist
+			best = clue
+	return best
+
+
+func _try_read_clue() -> bool:
+	var clue := _nearest_clue()
+	if clue == null:
+		return false
+	for data in vault_clues:
+		if int(data["floor"]) == floor_number and Vector2(data["pos"]).distance_to(clue.global_position) < 1.0:
+			data["read"] = true
+			clue.read = true
+			clue.queue_redraw()
+			var digit := int(data["digit"])
+			_queue_toast("CODE CLUE FOUND: DIGIT %d IS %s" % [digit + 1, vault_code[digit]], HeistConfig.CLUE_TOAST_TIME)
+			return true
+	return false
+
+
+func _try_open_keypad() -> bool:
+	if phase == Phase.CASING or not _near_vault():
+		return false
+	keypad_open = true
+	keypad.open_keypad(_vault_known_text())
+	return true
+
+
+func close_keypad() -> void:
+	keypad_open = false
+	if keypad:
+		keypad.close_keypad()
+
+
+func submit_vault_code(code: String) -> bool:
+	if code.length() < 3:
+		if keypad:
+			keypad.show_short()
+		return false
+	if code == vault_code:
+		_crack_vault()
+		return true
+	_wrong_vault_code()
+	return false
+
+
+func _on_keypad_digit(digit: int) -> void:
+	if keypad_open:
+		keypad.type_digit(digit)
+
+
+func _on_keypad_clear() -> void:
+	if keypad_open:
+		keypad.clear_entry()
+
+
+func _on_keypad_enter() -> void:
+	if keypad_open:
+		submit_vault_code(keypad.entry)
+
+
+func _handle_keypad_input(event: InputEvent) -> bool:
+	if event.is_action_pressed("restart"):
+		return false
+	if event.is_action_pressed("pause"):
+		close_keypad()
+		return true
+	if event is InputEventKey and event.pressed and not event.echo:
+		var key: InputEventKey = event
+		var digit := _digit_from_key(key)
+		if digit >= 0:
+			keypad.type_digit(digit)
+			return true
+		if key.keycode == KEY_BACKSPACE:
+			keypad.backspace()
+			return true
+		if key.keycode == KEY_ENTER or key.keycode == KEY_KP_ENTER:
+			submit_vault_code(keypad.entry)
+			return true
+	return true
+
+
+func _digit_from_key(key: InputEventKey) -> int:
+	if key.keycode >= KEY_0 and key.keycode <= KEY_9:
+		return key.keycode - KEY_0
+	if key.keycode >= KEY_KP_0 and key.keycode <= KEY_KP_9:
+		return key.keycode - KEY_KP_0
+	return -1
+
+
+func _crack_vault() -> void:
+	close_keypad()
+	vault_opened = true
+	if grand_vault:
+		grand_vault.opened = true
+		grand_vault.queue_redraw()
+	var payout := int(HeistConfig.VAULT_PAYOUTS[run_state.job_number])
+	vault_banner_left = HeistConfig.VAULT_BANNER_TIME
+	if player.has_room_for(HeistConfig.VAULT_SLOTS):
+		player.add_loot(payout, HeistConfig.VAULT_SLOTS)
+		_spawn_cash_pop(player.global_position, payout)
+	elif not player.is_overloaded():
+		player.take_greed_carry({"kind": "vault", "cash": payout, "slots": HeistConfig.VAULT_SLOTS})
+		_queue_toast(HeistConfig.TOAST_OVERLOADED, HeistConfig.OVERLOAD_TOAST_TIME)
+		_spawn_cash_pop(player.global_position, payout)
+	else:
+		var drop := Node2D.new()
+		drop.set_script(load("res://scripts/dropped_loot.gd"))
+		drops_root.add_child(drop)
+		drop.setup(player.global_position, {"kind": "vault", "cash": payout, "slots": HeistConfig.VAULT_SLOTS})
+		dropped_items.append(drop)
+		_queue_toast(HeistConfig.VAULT_DROP_TOAST, HeistConfig.CLUE_TOAST_TIME)
+	vault_looted = true
+	if not alarm_started:
+		start_alarm()
+	_refresh_hud()
+
+
+func _wrong_vault_code() -> void:
+	if keypad:
+		keypad.show_wrong()
+	vault_wrong_left = HeistConfig.VAULT_WRONG_CLEAR
+	vault_ping_left = HeistConfig.VAULT_PING_TIME
+	if grand_vault == null:
+		return
+	for guard in guards:
+		if guard.global_position.distance_to(grand_vault.global_position) <= HeistConfig.VAULT_PING_RADIUS:
+			guard.investigate(grand_vault.global_position)
+	_redraw_fx()
+
+
+func _tick_vault_fx(delta: float) -> void:
+	if vault_banner_left > 0.0:
+		vault_banner_left = maxf(0.0, vault_banner_left - delta)
+	if vault_ping_left > 0.0:
+		vault_ping_left = maxf(0.0, vault_ping_left - delta)
+		_redraw_fx()
+	if grand_vault != null and is_instance_valid(grand_vault):
+		grand_vault.tick_vault(delta)
+	for clue in clue_nodes:
+		if clue != null and is_instance_valid(clue):
+			clue.tick_clue(delta)
 
 
 func latch_is_blocking() -> bool:
