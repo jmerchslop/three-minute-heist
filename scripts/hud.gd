@@ -25,6 +25,10 @@ var controls_label: Label
 var world_prompt: Label
 var toast_text: String = ""
 var vignette_on: bool = false
+var banner_pill: ColorRect
+var trespass_pill: ColorRect
+var toast_pill: ColorRect
+var prompt_pill: ColorRect
 
 
 func _ready() -> void:
@@ -37,10 +41,12 @@ func _ready() -> void:
 
 	job_label = _make_label(Vector2(16.0, 12.0), 18, Color(0.08, 0.12, 0.18))
 	phase_label = _make_label(Vector2(280.0, 12.0), 20, Color(0.08, 0.12, 0.18))
+	phase_label.visible = false
 	bag_label = _make_label(Vector2(1080.0, 12.0), 22, Color(0.08, 0.12, 0.18))
 	countdown_label = _make_label(Vector2(560.0, 8.0), 36, Color(0.08, 0.12, 0.18))
 	countdown_label.size = Vector2(160.0, 44.0)
 	countdown_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	countdown_label.visible = false
 	banner_label = _make_label(Vector2(340.0, 280.0), 64, Color(0.85, 0.08, 0.08))
 	banner_label.size = Vector2(600.0, 80.0)
 	banner_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -52,19 +58,26 @@ func _ready() -> void:
 	result_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	hint_label = _make_label(Vector2(280.0, 688.0), 14, Color(0.12, 0.16, 0.22))
 	hint_label.visible = false
-	phase_banner = _make_label(Vector2(300.0, 8.0), 16, Color(0.92, 0.94, 0.96))
+	banner_pill = _make_pill(Vector2(292.0, 6.0), Vector2(696.0, 30.0), Color(0.72, 0.78, 0.84, 0.94))
+	phase_banner = _make_label(Vector2(300.0, 8.0), 16, Color(0.12, 0.16, 0.22))
 	phase_banner.size = Vector2(680.0, 28.0)
 	phase_banner.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	trespass_label = _make_label(Vector2(300.0, 36.0), 14, Color(0.85, 0.12, 0.12))
-	trespass_label.size = Vector2(680.0, 20.0)
+	trespass_pill = _make_pill(Vector2(390.0, 40.0), Vector2(500.0, 24.0), Color(0.28, 0.04, 0.05, 0.94))
+	trespass_pill.visible = false
+	trespass_label = _make_label(Vector2(390.0, 42.0), 14, Color(1.0, 0.86, 0.86))
+	trespass_label.size = Vector2(500.0, 20.0)
 	trespass_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	toast_label = _make_label(Vector2(240.0, 640.0), 16, Color(0.95, 0.82, 0.28))
-	toast_label.size = Vector2(800.0, 28.0)
+	toast_pill = _make_pill(Vector2(250.0, 556.0), Vector2(780.0, 30.0), Color(0.08, 0.09, 0.12, 0.92))
+	toast_pill.visible = false
+	toast_label = _make_label(Vector2(250.0, 560.0), 16, Color(0.95, 0.82, 0.28))
+	toast_label.size = Vector2(780.0, 24.0)
 	toast_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	controls_label = _make_label(Vector2(700.0, 688.0), 13, Color(0.12, 0.16, 0.22))
 	controls_label.size = Vector2(560.0, 22.0)
 	controls_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	world_prompt = _make_label(Vector2(0.0, 0.0), 14, Color(0.08, 0.10, 0.14))
+	prompt_pill = _make_pill(Vector2(0.0, 0.0), Vector2(180.0, 24.0), Color(0.08, 0.09, 0.12, 0.92))
+	prompt_pill.visible = false
+	world_prompt = _make_label(Vector2(0.0, 0.0), 14, Color(0.98, 0.90, 0.55))
 	world_prompt.visible = false
 	play_again_button = Button.new()
 	play_again_button.position = Vector2(540.0, 560.0)
@@ -88,6 +101,16 @@ func _ready() -> void:
 
 var _lights: Control
 var _gadgets: Control
+
+
+func _make_pill(pos: Vector2, size: Vector2, color: Color) -> ColorRect:
+	var pill := ColorRect.new()
+	pill.position = pos
+	pill.size = size
+	pill.color = color
+	pill.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(pill)
+	return pill
 
 
 func _make_label(pos: Vector2, font_size: int, color: Color) -> Label:
@@ -132,9 +155,11 @@ func show_casing(bag_text: String, trespassing: bool) -> void:
 	play_again_button.visible = false
 	gadgets_visible = true
 	phase_label.text = HeistConfig.BANNER_CASING
+	_style_phase_banner("casing")
 	phase_banner.text = HeistConfig.BANNER_CASING
-	phase_banner.add_theme_color_override("font_color", Color(0.18, 0.24, 0.32))
 	trespass_label.text = "TRESPASSING - GUARDS WILL SPOT YOU" if trespassing else ""
+	trespass_pill.visible = trespassing
+	banner_pill.visible = true
 	bag_label.text = bag_text
 	bag_label.add_theme_color_override("font_color", Color(0.08, 0.12, 0.18))
 	countdown_label.text = ""
@@ -152,9 +177,11 @@ func show_masked(bag_text: String, going_banner: bool) -> void:
 	play_again_button.visible = false
 	gadgets_visible = true
 	phase_label.text = HeistConfig.BANNER_MASKED
+	_style_phase_banner("masked")
 	phase_banner.text = HeistConfig.BANNER_MASKED
-	phase_banner.add_theme_color_override("font_color", Color(0.55, 0.38, 0.08))
 	trespass_label.text = ""
+	trespass_pill.visible = false
+	banner_pill.visible = true
 	bag_label.text = bag_text
 	countdown_label.text = ""
 	banner_label.text = "GO CRIMINAL!" if going_banner else ""
@@ -175,12 +202,15 @@ func show_alarm(bag_text: String, countdown: float, banner_left: float, countdow
 	if countdown_paused:
 		alarm_text += " PAUSED"
 	phase_label.text = alarm_text
+	_style_phase_banner("alarm")
 	phase_banner.text = alarm_text
 	var pulse_speed := 10.0 if countdown <= HeistConfig.COUNTDOWN_RED_AT else 4.0
 	var banner_pulse := 0.7 + 0.3 * absf(sin(pulse_time * pulse_speed))
-	phase_banner.add_theme_color_override("font_color", Color(0.85, 0.08, 0.08, banner_pulse))
+	phase_banner.add_theme_color_override("font_color", Color(1.0, 0.92, 0.92, banner_pulse))
 	phase_label.add_theme_color_override("font_color", Color(0.35, 0.05, 0.05))
 	trespass_label.text = ""
+	trespass_pill.visible = false
+	banner_pill.visible = true
 	controls_label.text = HeistConfig.CONTROLS_HEIST
 	controls_label.visible = true
 	bag_label.text = bag_text
@@ -230,8 +260,11 @@ func show_escape_banner(take: int) -> void:
 	job_label.text = ""
 	phase_banner.text = ""
 	trespass_label.text = ""
+	banner_pill.visible = false
+	trespass_pill.visible = false
 	controls_label.visible = false
 	world_prompt.visible = false
+	prompt_pill.visible = false
 	vignette_on = false
 	_redraw_gadgets()
 
@@ -257,8 +290,11 @@ func show_run_over(job_number: int, total: int, heists_cleared: int) -> void:
 	job_label.text = ""
 	phase_banner.text = ""
 	trespass_label.text = ""
+	banner_pill.visible = false
+	trespass_pill.visible = false
 	controls_label.visible = false
 	world_prompt.visible = false
+	prompt_pill.visible = false
 	vignette_on = false
 	_redraw_gadgets()
 
@@ -283,8 +319,11 @@ func show_run_complete(total: int, upgrades_bought: int, upgrade_names: Array) -
 	play_again_button.visible = true
 	phase_banner.text = ""
 	trespass_label.text = ""
+	banner_pill.visible = false
+	trespass_pill.visible = false
 	controls_label.visible = false
 	world_prompt.visible = false
+	prompt_pill.visible = false
 	vignette_on = false
 	_redraw_gadgets()
 
@@ -302,9 +341,13 @@ func hide_shop_hud() -> void:
 	overlay.color = Color(0.0, 0.0, 0.0, 0.0)
 	phase_banner.text = ""
 	trespass_label.text = ""
+	banner_pill.visible = false
+	trespass_pill.visible = false
 	controls_label.visible = false
 	world_prompt.visible = false
+	prompt_pill.visible = false
 	toast_label.text = ""
+	toast_pill.visible = false
 	vignette_on = false
 	_redraw_gadgets()
 
@@ -312,15 +355,37 @@ func hide_shop_hud() -> void:
 func set_toast(text: String) -> void:
 	toast_text = text
 	toast_label.text = text
+	toast_pill.visible = text != ""
 
 
 func set_world_prompt(text: String, screen_pos: Vector2) -> void:
 	if text == "":
 		world_prompt.visible = false
+		prompt_pill.visible = false
 		return
 	world_prompt.visible = true
+	prompt_pill.visible = true
 	world_prompt.text = text
-	world_prompt.position = screen_pos
+	world_prompt.add_theme_color_override("font_color", Color(0.98, 0.90, 0.55))
+	var width := maxf(150.0, float(text.length()) * 8.2 + 16.0)
+	prompt_pill.position = screen_pos
+	prompt_pill.size = Vector2(width, 24.0)
+	world_prompt.position = screen_pos + Vector2(8.0, 2.0)
+	world_prompt.size = Vector2(width - 12.0, 20.0)
+
+
+func _style_phase_banner(mode: String) -> void:
+	phase_banner.modulate = Color.WHITE
+	banner_pill.modulate = Color.WHITE
+	if mode == "casing":
+		banner_pill.color = Color(0.72, 0.78, 0.84, 0.94)
+		phase_banner.add_theme_color_override("font_color", Color(0.12, 0.16, 0.22))
+	elif mode == "masked":
+		banner_pill.color = Color(0.95, 0.86, 0.55, 0.94)
+		phase_banner.add_theme_color_override("font_color", Color(0.28, 0.18, 0.04))
+	else:
+		banner_pill.color = Color(0.55, 0.06, 0.06, 0.94)
+		phase_banner.add_theme_color_override("font_color", Color(1.0, 0.94, 0.94))
 
 
 func set_controls_visible(visible: bool) -> void:

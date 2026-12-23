@@ -43,6 +43,7 @@ var clue_seen: Dictionary = {}
 var toast_queue: Array[String] = []
 var toast_left: float = 0.0
 var cash_pops: Array = []
+var fx_overlay: Node2D
 
 
 func _ready() -> void:
@@ -52,6 +53,12 @@ func _ready() -> void:
 	van_shop.buy_smoke_pressed.connect(_on_shop_buy_smoke)
 	van_shop.buy_emp_pressed.connect(_on_shop_buy_emp)
 	hud.play_again_button.pressed.connect(start_new_run)
+	fx_overlay = Node2D.new()
+	fx_overlay.name = "FxOverlay"
+	fx_overlay.z_index = 40
+	fx_overlay.z_as_relative = false
+	add_child(fx_overlay)
+	fx_overlay.draw.connect(_draw_fx)
 	start_new_run()
 	boot_ok = true
 
@@ -756,7 +763,7 @@ func _tick_toasts(delta: float) -> void:
 
 func _spawn_cash_pop(pos: Vector2, amount: int) -> void:
 	cash_pops.append({"pos": pos, "text": "+$%s!" % _format_cash(amount), "life": HeistConfig.CASH_POPUP_TIME})
-	queue_redraw()
+	_redraw_fx()
 
 
 func _tick_cash_pops(delta: float) -> void:
@@ -767,7 +774,7 @@ func _tick_cash_pops(delta: float) -> void:
 			kept.append(pop)
 	cash_pops = kept
 	if not cash_pops.is_empty():
-		queue_redraw()
+		_redraw_fx()
 
 
 func _tick_effects(delta: float) -> void:
@@ -783,10 +790,10 @@ func _tick_effects(delta: float) -> void:
 		emp_ring_left = maxf(0.0, emp_ring_left - delta)
 		var t := 1.0 - (emp_ring_left / HeistConfig.EMP_EXPAND_TIME)
 		emp_ring_radius = HeistConfig.EMP_RADIUS * t
-		queue_redraw()
+		_redraw_fx()
 	elif emp_ring_radius > 0.0:
 		emp_ring_radius = 0.0
-		queue_redraw()
+		_redraw_fx()
 
 
 func _disable_cameras_in_pulse() -> void:
@@ -806,6 +813,7 @@ func _clear_effects() -> void:
 	smoke_clouds.clear()
 	emp_ring_left = 0.0
 	emp_ring_radius = 0.0
+	_redraw_fx()
 
 
 func _refresh_hud() -> void:
@@ -887,14 +895,25 @@ func _on_shop_buy_emp() -> void:
 	van_shop.buy_emp()
 
 
-func _draw() -> void:
+func _redraw_fx() -> void:
+	if fx_overlay:
+		fx_overlay.queue_redraw()
+
+
+func _draw_fx() -> void:
 	if emp_ring_radius > 0.0:
-		draw_arc(player.global_position, emp_ring_radius, 0.0, TAU, 48, Color(0.25, 0.65, 1.0, 0.9), 3.0)
+		fx_overlay.draw_arc(player.global_position, emp_ring_radius, 0.0, TAU, 48, Color(0.25, 0.65, 1.0, 0.95), 3.0)
 	var font := ThemeDB.fallback_font
 	for pop in cash_pops:
 		var life := float(pop["life"])
 		var rise := (1.0 - life / HeistConfig.CASH_POPUP_TIME) * HeistConfig.CASH_POPUP_RISE
-		var pos: Vector2 = pop["pos"] + Vector2(-24.0, -28.0 - rise)
+		var pos: Vector2 = pop["pos"] + Vector2(-28.0, -32.0 - rise)
 		var alpha := clampf(life / HeistConfig.CASH_POPUP_TIME, 0.0, 1.0)
-		draw_string(font, pos + Vector2(1.0, 1.0), str(pop["text"]), HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Color(0.1, 0.08, 0.02, alpha))
-		draw_string(font, pos, str(pop["text"]), HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Color(0.95, 0.78, 0.18, alpha))
+		var outline := Color(0.08, 0.06, 0.02, alpha)
+		var gold := Color(1.0, 0.84, 0.22, alpha)
+		var text := str(pop["text"])
+		fx_overlay.draw_string(font, pos + Vector2(-1.0, 0.0), text, HORIZONTAL_ALIGNMENT_LEFT, -1, 18, outline)
+		fx_overlay.draw_string(font, pos + Vector2(1.0, 0.0), text, HORIZONTAL_ALIGNMENT_LEFT, -1, 18, outline)
+		fx_overlay.draw_string(font, pos + Vector2(0.0, -1.0), text, HORIZONTAL_ALIGNMENT_LEFT, -1, 18, outline)
+		fx_overlay.draw_string(font, pos + Vector2(0.0, 1.0), text, HORIZONTAL_ALIGNMENT_LEFT, -1, 18, outline)
+		fx_overlay.draw_string(font, pos, text, HORIZONTAL_ALIGNMENT_LEFT, -1, 18, gold)
