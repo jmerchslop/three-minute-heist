@@ -46,8 +46,8 @@ func test_layout_counts_clues_and_cameras() -> void:
 		_load_job(job_number)
 		var layout: Dictionary = main.current_layout
 		var job: Dictionary = HeistConfig.job_data(job_number)
-		_check(main.guards.size() == int(job["guards"]), "Job %d has the right guard count" % job_number)
-		_check(main.cameras.size() == int(job["cameras"]), "Job %d has the right camera count" % job_number)
+		_check(main.building_guard_count() == int(job["guards"]), "Job %d has the right guard count" % job_number)
+		_check(main.building_camera_count() == int(job["cameras"]), "Job %d has the right camera count" % job_number)
 		_check(main.van != null, "Job %d has the van" % job_number)
 		_check(main.containers.size() == 8, "Job %d keeps 8 containers" % job_number)
 
@@ -74,12 +74,18 @@ func test_layout_counts_clues_and_cameras() -> void:
 			_check(decoy.global_position.distance_to(cable_end) > HeistConfig.CLUE_NEAR_DISTANCE, "Job %d decoy has no cable" % job_number)
 			_check(decoy.global_position.distance_to(dust_pos) > HeistConfig.CLUE_NEAR_DISTANCE, "Job %d decoy has no gold dust" % job_number)
 			_check(decoy.global_position.distance_to(layout["watch_waypoint"]) > HeistConfig.CLUE_NEAR_DISTANCE, "Job %d decoy has no watch post" % job_number)
-			for camera in main.cameras:
-				_check(camera.watch_pos.distance_to(decoy.global_position) > HeistConfig.CLUE_NEAR_DISTANCE, "Job %d camera does not watch a decoy" % job_number)
+		for floor_n in [1, 2, 3]:
+			main.show_floor_now(floor_n)
+			var floor_decoys = main.get_containers_by_kind(LootContainer.Kind.DECOY)
+			for decoy in floor_decoys:
+				for camera in main.cameras:
+					_check(camera.watch_pos.distance_to(decoy.global_position) > HeistConfig.CLUE_NEAR_DISTANCE, "Job %d camera does not watch a decoy" % job_number)
+		main.show_floor_now(1)
 
 
 func test_camera_sweep_walls_and_detection() -> void:
 	await load_main()
+	main.show_floor_now(3)
 	var camera = main.cameras[0]
 	camera.frozen = false
 	camera.pause_left = 0.0
@@ -93,11 +99,11 @@ func test_camera_sweep_walls_and_detection() -> void:
 	_check(camera.sweep_dir < 0.0, "camera reverses at the end of a sweep")
 	_check(camera.pause_left > 0.0, "camera pauses at the end of a sweep")
 
-	# Walls block camera vision: Job 1 wall at x=440, y=200.
-	camera.global_position = Vector2(400.0, 200.0)
+	# Walls block camera vision: Floor 3 wall at x=640, y=320.
+	camera.global_position = Vector2(600.0, 280.0)
 	camera.facing = Vector2.RIGHT
 	camera.disabled_left = 0.0
-	main.player.global_position = Vector2(490.0, 200.0)
+	main.player.global_position = Vector2(680.0, 280.0)
 	await _wait_physics()
 	_check(not camera.can_see(main.player), "walls block camera vision")
 
@@ -126,6 +132,7 @@ func test_camera_sweep_walls_and_detection() -> void:
 
 func test_camera_alarm_and_bust() -> void:
 	await load_main()
+	main.show_floor_now(3)
 	_freeze_all()
 	var camera = main.cameras[0]
 	camera.global_position = Vector2(200.0, 200.0)
@@ -136,6 +143,7 @@ func test_camera_alarm_and_bust() -> void:
 	_check(main.get_phase_name() == "ALARM", "full camera detection in prep starts the alarm")
 
 	main.reset_heist()
+	main.show_floor_now(3)
 	_freeze_all()
 	main.start_alarm()
 	camera = main.cameras[0]
@@ -150,6 +158,7 @@ func test_camera_alarm_and_bust() -> void:
 
 func test_smoke_blocks_vision() -> void:
 	await load_main()
+	main.show_floor_now(3)
 	main.mask_up()
 	_freeze_all()
 	main.run_state.smoke_charges = 1
@@ -181,6 +190,7 @@ func test_smoke_blocks_vision() -> void:
 
 func test_emp_cameras_and_countdown() -> void:
 	await load_main()
+	main.show_floor_now(3)
 	main.mask_up()
 	_freeze_all()
 	main.run_state.emp_charges = 2
@@ -194,12 +204,12 @@ func test_emp_cameras_and_countdown() -> void:
 	camera.tick_camera(HeistConfig.EMP_DISABLE_TIME + 0.05)
 	_check(not camera.is_disabled(), "camera turns back on after 8.0 s")
 
-	# Wall blocks EMP: player at (400,200), camera at (490,200) across the x=440 wall.
+	# Wall blocks EMP: player at (600,320), camera at (680,320) across the x=640 wall.
 	main.run_state.emp_charges = 1
 	camera.disable_for(0.0)
 	camera.disabled_left = 0.0
-	main.player.global_position = Vector2(400.0, 200.0)
-	camera.global_position = Vector2(490.0, 200.0)
+	main.player.global_position = Vector2(600.0, 280.0)
+	camera.global_position = Vector2(680.0, 280.0)
 	await _wait_physics()
 	_check(main.use_emp(), "second EMP can be used")
 	_check(not camera.is_disabled(), "walls block the EMP pulse")

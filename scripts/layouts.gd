@@ -5,13 +5,30 @@ extends RefCounted
 
 
 static func for_job(job_number: int) -> Dictionary:
-	match job_number:
-		2:
-			return art_gallery()
-		3:
-			return vault_hq()
-		_:
-			return corner_bank()
+	return for_floor(job_number, 1)
+
+
+static func for_floor(job_number: int, floor_number: int) -> Dictionary:
+	var layout: Dictionary
+	if floor_number <= 1:
+		match job_number:
+			2:
+				layout = art_gallery()
+			3:
+				layout = vault_hq()
+			_:
+				layout = corner_bank()
+	else:
+		layout = FloorLayouts.for_floor(job_number, floor_number)
+	layout["floor"] = floor_number
+	layout["building"] = job_number
+	if floor_number == 1 and not layout.has("stairs"):
+		layout["stairs"] = FloorLayouts.floor1_stairs(job_number)
+	if floor_number == 1:
+		var keep := int(HeistConfig.FLOOR_GUARDS[job_number][0])
+		layout["base_patrols"] = layout["base_patrols"].slice(0, keep)
+		layout["patrols"] = layout["patrols"].slice(0, keep)
+	return layout
 
 
 static func corner_bank() -> Dictionary:

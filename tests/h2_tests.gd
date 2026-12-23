@@ -32,7 +32,7 @@ func test_new_run_and_job1_matches_h1() -> void:
 	_check(main.run_state.job_number == 1, "new run starts at Job 1")
 	_check(main.run_state.banked_cash == 0, "new run starts with $0 banked")
 	_check(main.run_state.owned_upgrades.is_empty(), "new run starts with no upgrades")
-	_check(main.guards.size() == 3, "Job 1 has 3 guards")
+	_check(main.building_guard_count() == 3, "Job 1 has 3 guards")
 	_check(is_equal_approx(main.guards[0].patrol_speed, 90.0), "Job 1 patrol speed is 90")
 	_check(is_equal_approx(main.guards[0].current_speed(), 90.0), "Job 1 guards move at 90 px/s")
 	var high = main.get_containers_by_kind(LootContainer.Kind.HIGH_TIER)[0]
@@ -41,7 +41,7 @@ func test_new_run_and_job1_matches_h1() -> void:
 	_check(high.cash_value == 1200, "Job 1 high-tier pays $1200")
 	_check(drawer.cash_value == 200, "Job 1 drawer pays $200")
 	_check(wired.cash_value == 2500, "Job 1 main safe pays $2500")
-	_check(main.hud.job_label.text == "JOB 1/3 - CORNER BANK", "HUD shows Job 1 name")
+	_check(main.hud.job_label.text == "CORNER BANK - FLOOR 1/3", "HUD shows Job 1 name")
 	_check(main.get_phase_name() == "CASING", "Job 1 starts in prep")
 
 
@@ -122,27 +122,27 @@ func test_next_jobs_scale() -> void:
 	main.go_to_next_heist()
 	_check(main.run_state.job_number == 2, "NEXT HEIST loads Job 2")
 	_check(main.get_phase_name() == "CASING", "Job 2 starts in prep")
-	_check(main.guards.size() == 4, "Job 2 has 4 guards")
+	_check(main.building_guard_count() == 4, "Job 2 has 4 guards")
 	_check(is_equal_approx(main.guards[0].patrol_speed, 100.0), "Job 2 patrol speed is 100")
 	main.guards[0].set_alarm_mode(true)
 	_check(is_equal_approx(main.guards[0].current_speed(), 130.0), "Job 2 alarm speed is 130")
 	var high2 = main.get_containers_by_kind(LootContainer.Kind.HIGH_TIER)[0]
 	_check(high2.cash_value == 1500, "Job 2 high-tier pays $1500")
 	_check(HeistConfig.round_payout(150, 1.25) == 190, "Job 2 decoy payout rounds to nearest $10")
-	_check(main.hud.job_label.text == "JOB 2/3 - ART GALLERY", "HUD shows Job 2 name")
+	_check(main.hud.job_label.text == "ART GALLERY - FLOOR 1/3", "HUD shows Job 2 name")
 	_check(main.player.bag_label() == "STANDARD BAG: 0/4", "Job 2 bag starts empty")
 
 	await _escape_with_cash(200)
 	await _open_shop_from_escape()
 	main.go_to_next_heist()
 	_check(main.run_state.job_number == 3, "NEXT HEIST loads Job 3")
-	_check(main.guards.size() == 5, "Job 3 has 5 guards")
+	_check(main.building_guard_count() == 5, "Job 3 has 5 guards")
 	_check(is_equal_approx(main.guards[0].patrol_speed, 110.0), "Job 3 patrol speed is 110")
 	main.guards[0].set_alarm_mode(true)
 	_check(is_equal_approx(main.guards[0].current_speed(), 143.0), "Job 3 alarm speed is 143")
 	var high3 = main.get_containers_by_kind(LootContainer.Kind.HIGH_TIER)[0]
 	_check(high3.cash_value == 1800, "Job 3 high-tier pays $1800")
-	_check(main.hud.job_label.text == "JOB 3/3 - VAULT HQ", "HUD shows Job 3 name")
+	_check(main.hud.job_label.text == "VAULT HQ - FLOOR 1/3", "HUD shows Job 3 name")
 
 
 func test_upgrade_effects() -> void:
@@ -256,7 +256,7 @@ func test_busted_starts_new_run() -> void:
 	_check(main.run_state.job_number == 1, "restart after bust returns to Job 1")
 	_check(main.run_state.banked_cash == 0, "restart after bust clears banked cash")
 	_check(main.run_state.owned_upgrades.is_empty(), "restart after bust clears upgrades")
-	_check(main.guards.size() == 3, "new run restores Job 1 guard count")
+	_check(main.building_guard_count() == 3, "new run restores Job 1 guard count")
 	_check(main.get_phase_name() == "CASING", "new run starts in prep")
 
 

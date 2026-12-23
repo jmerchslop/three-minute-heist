@@ -21,7 +21,7 @@ func contains_point(point: Vector2) -> bool:
 
 
 func player_inside(player: Node2D) -> bool:
-	if player == null:
+	if player == null or not visible:
 		return false
 	if contains_point(player.global_position):
 		return true

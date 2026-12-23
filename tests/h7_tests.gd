@@ -102,6 +102,7 @@ func test_floor_tiles_per_job() -> void:
 func test_guard_camera_van_sprites() -> void:
 	await load_main()
 	_check(main.guards[0].sprite_texture() == ArtPack.GUARD, "guards draw guard.png")
+	main.show_floor_now(3)
 	_check(main.cameras[0].sprite_texture() == ArtPack.CAMERA, "active cameras draw camera.png")
 	_check(main.van.sprite_texture() == ArtPack.GETAWAY_VAN, "the van draws getaway_van.png")
 

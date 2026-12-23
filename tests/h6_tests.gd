@@ -232,11 +232,14 @@ func test_art_gallery_breaker() -> void:
 	Input.action_release("interact")
 	_check(breaker.used, "holding E for 1.0 s flips the breaker")
 	_check(main.cameras_disabled, "the breaker disables cameras for the rest of the job")
-	for camera in main.cameras:
-		_check(camera.breaker_off and camera.is_disabled(), "every active Art Gallery camera is disabled")
-		_check(not camera.can_see(main.player), "a disabled camera does not detect")
 	await _await_toast(HeistConfig.TOAST_CAMERAS_OFF)
 	_check(main.current_toast_text() == HeistConfig.TOAST_CAMERAS_OFF, "flipping the breaker shows CAMERAS DISABLED")
+	for floor_n in [2, 3]:
+		main.show_floor_now(floor_n)
+		for camera in main.cameras:
+			_check(camera.breaker_off and camera.is_disabled(), "every active Art Gallery camera is disabled")
+			_check(not camera.can_see(main.player), "a disabled camera does not detect")
+	main.show_floor_now(2)
 	main.cameras[0].disable_for(0.05)
 	await _simulate_seconds(0.2)
 	_check(main.cameras[0].is_disabled(), "breaker cameras stay disabled after an EMP timer would end")

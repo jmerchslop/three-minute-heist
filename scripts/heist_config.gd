@@ -357,8 +357,8 @@ const COLOR_RESTRICTED_HATCH := Color(0.70, 0.10, 0.10, 0.28)
 const COLOR_RESTRICTED_EDGE := Color(0.85, 0.12, 0.12, 0.9)
 const BANNER_CASING := "CASING - SCOUT CLUES - HOLD [SPACE] TO GO CRIMINAL"
 const BANNER_MASKED := "CRIMINAL - CRACK SAFES - AVOID CONES"
-const CONTROLS_CASING := "WASD Move - Shift Sneak - Hold SPACE Go Criminal"
-const CONTROLS_HEIST := "WASD Move - Shift Sneak - Hold E Crack - 1 Smoke - 2 EMP - E Van"
+const CONTROLS_CASING := "WASD Move - Shift Sneak - Hold SPACE Go Criminal - E Stairs"
+const CONTROLS_HEIST := "WASD Move - Shift Sneak - Hold E Crack - 1 Smoke - 2 EMP - E Van - E Stairs"
 
 # Blueprint fog of war
 const VISION_RADIUS := 270.0
@@ -370,6 +370,36 @@ const SCOUTED_OPACITY := 0.6
 const COLOR_FOG := Color(0.05, 0.10, 0.20, 0.62)
 const COLOR_BLUEPRINT_WALL := Color(0.55, 0.70, 0.90)
 const COLOR_BLUEPRINT_OUTLINE := Color(0.62, 0.70, 0.80)
+
+# Floors and stairs
+const FLOOR_COUNT := 3
+const STAIR_ZONE := Vector2(64.0, 64.0)
+const STAIR_RANGE := 40.0
+const STAIR_FADE_TIME := 0.15
+const STAIR_COOLDOWN := 0.5
+const STAIR_GRACE := 0.8
+const STAIR_LANDING_BUFFER := 90.0
+const FLOOR_BANNER_TIME := 1.2
+const STAIR_MIN_SEPARATION := 350.0
+const STAIR_CLEARANCE := 80.0
+const COLOR_STAIR_BASE := Color(0.08, 0.12, 0.22)
+const COLOR_STAIR_INK := Color(0.04, 0.05, 0.08)
+const COLOR_STAIR_STEP := Color(0.30, 0.70, 0.70)
+const COLOR_STAIR_ARROW := Color(0.95, 0.70, 0.25)
+const ESCAPE_CALLOUT := "ESCAPE: HEAD DOWN TO FLOOR 1 VAN"
+
+const FLOOR_GUARDS := [
+	[],
+	[1, 1, 1],
+	[1, 1, 2],
+	[1, 2, 2],
+]
+const FLOOR_CAMERAS := [
+	[],
+	[0, 0, 1],
+	[0, 1, 1],
+	[1, 1, 1],
+]
 
 
 static func job_data(job_number: int) -> Dictionary:

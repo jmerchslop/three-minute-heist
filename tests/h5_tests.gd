@@ -92,6 +92,7 @@ func test_scouted_clue_memory() -> void:
 	main.player.global_position = junction
 	main._update_fog()
 	_check(main.scouted.get("junction", false), "junction box becomes scouted when seen")
+	main.show_floor_now(3)
 	var camera = main.cameras[0]
 	main.player.global_position = camera.global_position
 	main._update_fog()
@@ -168,15 +169,20 @@ func test_shuffle_rules() -> void:
 				watch_found = true
 				_check(is_equal_approx(float(wp["pause"]), 2.5), "Job %d watch post pauses 2.5 s" % job_number)
 		_check(watch_found, "Job %d has a watch post at high-tier #2" % job_number)
-		_check(main.cameras.size() == int(HeistConfig.job_data(job_number)["cameras"]), "Job %d activates the right camera count" % job_number)
-		for camera in main.cameras:
-			var only_decoy := true
-			for high in highs:
-				if camera.watch_pos.distance_to(high.global_position) <= HeistConfig.CLUE_NEAR_DISTANCE:
+		_check(main.building_camera_count() == int(HeistConfig.job_data(job_number)["cameras"]), "Job %d activates the right camera count" % job_number)
+		for floor_n in [1, 2, 3]:
+			main.show_floor_now(floor_n)
+			var floor_highs = main.get_containers_by_kind(LootContainer.Kind.HIGH_TIER)
+			var floor_wired = main.get_container_by_kind(LootContainer.Kind.MAIN_WIRED)
+			for camera in main.cameras:
+				var only_decoy := true
+				for high in floor_highs:
+					if camera.watch_pos.distance_to(high.global_position) <= HeistConfig.CLUE_NEAR_DISTANCE:
+						only_decoy = false
+				if camera.watch_pos.distance_to(floor_wired.global_position) <= HeistConfig.CLUE_NEAR_DISTANCE:
 					only_decoy = false
-			if camera.watch_pos.distance_to(wired[0].global_position) <= HeistConfig.CLUE_NEAR_DISTANCE:
-				only_decoy = false
-			_check(not only_decoy, "Job %d active camera does not watch only decoys" % job_number)
+				_check(not only_decoy, "Job %d active camera does not watch only decoys" % job_number)
+		main.show_floor_now(1)
 
 	var a: Dictionary = JobShuffle.apply(Layouts.corner_bank(), 1, 4)
 	var b: Dictionary = JobShuffle.apply(Layouts.corner_bank(), 1, 19)

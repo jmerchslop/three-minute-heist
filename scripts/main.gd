@@ -56,6 +56,18 @@ var cameras_disabled: bool = false
 var vent_cooldown_left: float = 0.0
 var last_greed_bonus: int = 0
 var shortcut_hold_target: Node2D = null
+var floor_number: int = 1
+var floor_states: Array = []
+var stairs_root: Node2D
+var stair_nodes: Array = []
+var stair_fade: ColorRect
+var stair_fade_layer: CanvasLayer
+var stair_phase: String = ""
+var stair_fade_left: float = 0.0
+var stair_pending: Dictionary = {}
+var stair_cooldown_left: float = 0.0
+var arrival_grace_left: float = 0.0
+var floor_banner_left: float = 0.0
 
 
 func _ready() -> void:
@@ -99,6 +111,18 @@ func _ready() -> void:
 	shortcuts_root.name = "Shortcuts"
 	shortcuts_root.z_index = 2
 	add_child(shortcuts_root)
+	stairs_root = Node2D.new()
+	stairs_root.name = "Stairs"
+	stairs_root.z_index = 2
+	add_child(stairs_root)
+	stair_fade_layer = CanvasLayer.new()
+	stair_fade_layer.layer = 8
+	add_child(stair_fade_layer)
+	stair_fade = ColorRect.new()
+	stair_fade.set_anchors_preset(Control.PRESET_FULL_RECT)
+	stair_fade.color = Color(0.02, 0.03, 0.06, 0.0)
+	stair_fade.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	stair_fade_layer.add_child(stair_fade)
 	drops_root = Node2D.new()
 	drops_root.name = "DroppedLoot"
 	drops_root.z_index = 2
@@ -149,6 +173,9 @@ func simulate(delta: float) -> void:
 		return
 
 	var playing := _job_active()
+	_tick_stairs(delta)
+	if stair_phase != "":
+		playing = false
 	_update_mask(delta)
 	_update_interact(delta, playing)
 	player.tick_move(delta, playing and not player.cracking and shortcut_hold_target == null)
@@ -361,6 +388,8 @@ func is_countdown_paused() -> bool:
 
 
 func is_detection_allowed() -> bool:
+	if arrival_grace_left > 0.0:
+		return false
 	if phase == Phase.CASING:
 		return map.is_restricted(player.global_position)
 	return phase == Phase.MASKED_UP or phase == Phase.ALARM
@@ -395,7 +424,21 @@ func phase_banner_text() -> String:
 
 func job_hud_text() -> String:
 	var job: Dictionary = HeistConfig.job_data(run_state.job_number)
-	return "JOB %d/3 - %s" % [run_state.job_number, job["name"]]
+	return "%s - FLOOR %d/3" % [job["name"], floor_number]
+
+
+func building_guard_count() -> int:
+	var total := 0
+	for floor_n in range(1, HeistConfig.FLOOR_COUNT + 1):
+		total += int(HeistConfig.FLOOR_GUARDS[run_state.job_number][floor_n - 1])
+	return total
+
+
+func building_camera_count() -> int:
+	var total := 0
+	for floor_n in range(1, HeistConfig.FLOOR_COUNT + 1):
+		total += int(HeistConfig.FLOOR_CAMERAS[run_state.job_number][floor_n - 1])
+	return total
 
 
 func get_container_by_kind(kind: int) -> Node2D:
@@ -483,24 +526,16 @@ func _load_job(job_number: int, rebuild_actors: bool, restore_charges: bool) -> 
 	set_paused(false)
 	_clear_effects()
 	_clear_drops()
-	current_layout = JobShuffle.apply(Layouts.for_job(job_number), job_number, run_state.job_seed(job_number))
-	map.load_layout(current_layout)
-	if wall_layer:
-		wall_layer.queue_redraw()
-	scouted.clear()
-	if rebuild_actors or containers.is_empty():
-		_rebuild_containers()
-	else:
-		_configure_containers()
-	if rebuild_actors or guards.size() != int(HeistConfig.job_data(job_number)["guards"]):
-		_rebuild_guards()
-	else:
-		_reset_guards()
-	if rebuild_actors or cameras.size() != int(HeistConfig.job_data(job_number)["cameras"]):
-		_rebuild_cameras()
-	else:
-		_reset_cameras()
-	_rebuild_shortcuts()
+	floor_number = 1
+	stair_phase = ""
+	stair_fade_left = 0.0
+	stair_cooldown_left = 0.0
+	arrival_grace_left = 0.0
+	floor_banner_left = 0.0
+	if stair_fade:
+		stair_fade.color.a = 0.0
+	_build_floor_states(job_number)
+	_show_floor(1, false)
 	player.reset_player(current_layout["spawn"])
 	player.apply_upgrades(run_state)
 	_apply_lens()
@@ -624,11 +659,13 @@ func _update_interact(delta: float, playing: bool) -> void:
 		return
 	if phase == Phase.CASING:
 		_cancel_holds()
+		if Input.is_action_just_pressed("interact"):
+			_try_use_stairs()
 		return
 	if not _heist_live():
 		_cancel_holds()
 		return
-	if van.player_inside(player):
+	if floor_number == 1 and van.player_inside(player):
 		_cancel_holds()
 		if Input.is_action_just_pressed("interact"):
 			try_escape()
@@ -643,7 +680,13 @@ func _update_interact(delta: float, playing: bool) -> void:
 	if shortcut != null:
 		_update_shortcut_hold(delta, shortcut)
 		return
-	_update_crack(delta, true)
+	var crack_target := _nearest_closed_container()
+	if crack_target != null:
+		_update_crack(delta, true)
+		return
+	_cancel_holds()
+	if Input.is_action_just_pressed("interact"):
+		_try_use_stairs()
 
 
 func _update_crack(delta: float, playing: bool) -> void:
@@ -732,6 +775,12 @@ func _update_detection(delta: float) -> void:
 func _update_timers(delta: float) -> void:
 	if banner_left > 0.0:
 		banner_left = maxf(0.0, banner_left - delta)
+	if stair_cooldown_left > 0.0:
+		stair_cooldown_left = maxf(0.0, stair_cooldown_left - delta)
+	if arrival_grace_left > 0.0:
+		arrival_grace_left = maxf(0.0, arrival_grace_left - delta)
+	if floor_banner_left > 0.0:
+		floor_banner_left = maxf(0.0, floor_banner_left - delta)
 	if bag_full_left > 0.0:
 		bag_full_left = maxf(0.0, bag_full_left - delta)
 	if grab_loot_left > 0.0:
@@ -966,6 +1015,11 @@ func _refresh_hud() -> void:
 
 	hud.set_overload_badge(_job_active() and player.is_overloaded())
 	hud.set_controls_drop(player.is_overloaded(), phase == Phase.MASKED_UP or phase == Phase.ALARM)
+	hud.set_escape_callout(_escape_callout_visible())
+	if floor_banner_left > 0.0:
+		hud.show_floor_banner("FLOOR %d" % floor_number)
+	else:
+		hud.show_floor_banner("")
 	_refresh_world_prompt()
 
 	if bag_full_left > 0.0:
@@ -985,7 +1039,7 @@ func _refresh_world_prompt() -> void:
 	var text := ""
 	var anchor := Vector2.ZERO
 	var gold := false
-	if van.player_inside(player):
+	if floor_number == 1 and van.player_inside(player):
 		anchor = van.global_position + Vector2(-70.0, -48.0)
 		if phase == Phase.CASING:
 			text = "GO CRIMINAL FIRST"
@@ -1023,6 +1077,11 @@ func _refresh_world_prompt() -> void:
 			else:
 				text = HeistConfig.PROMPT_GREED
 				gold = true
+		else:
+			var stair := _nearest_stair()
+			if stair != null:
+				anchor = stair.global_position + Vector2(-70.0, -48.0)
+				text = _stair_prompt(stair)
 	if player.mask_progress > 0.0 and phase == Phase.CASING:
 		text = "GOING CRIMINAL..."
 		anchor = player.global_position + Vector2(-60.0, -52.0)
@@ -1116,6 +1175,9 @@ func _scout_clues() -> void:
 			scouted["cam_%d" % camera.get_instance_id()] = true
 			camera.scouted = true
 	_scout_shortcuts_and_drops()
+	for stair in stair_nodes:
+		if stair != null and is_instance_valid(stair) and is_in_player_sight(stair.global_position):
+			stair.scouted = true
 
 
 func _apply_live_visibility() -> void:
@@ -1133,6 +1195,15 @@ func _apply_live_visibility() -> void:
 	for container in containers:
 		container.set_show_sprite(is_in_player_sight(container.global_position))
 	_apply_shortcut_draw_modes()
+	for stair in stair_nodes:
+		if stair == null or not is_instance_valid(stair):
+			continue
+		if is_in_player_sight(stair.global_position):
+			stair.set_draw_mode("live")
+		elif stair.scouted:
+			stair.set_draw_mode("memory")
+		else:
+			stair.set_draw_mode("hidden")
 
 
 func _draw_memory() -> void:
@@ -1471,6 +1542,238 @@ func shortcut_display_state() -> String:
 	if shortcut.scouted:
 		return "memory"
 	return "hidden"
+
+
+func _escape_callout_visible() -> bool:
+	if not _heist_live():
+		return false
+	if floor_number < 2:
+		return false
+	return player.bag_cash >= 1
+
+
+func _nearest_stair() -> Node2D:
+	if stair_cooldown_left > 0.0 or stair_phase != "":
+		return null
+	var best: Node2D = null
+	var best_dist := HeistConfig.STAIR_RANGE
+	for stair in stair_nodes:
+		if stair == null or not is_instance_valid(stair):
+			continue
+		var dist := player.global_position.distance_to(stair.global_position)
+		if dist <= best_dist:
+			best_dist = dist
+			best = stair
+	return best
+
+
+func _stair_prompt(stair: Node2D) -> String:
+	var data: Dictionary = stair.get_meta("data")
+	var dest := int(data["to_floor"])
+	if str(data["dir"]) == "up":
+		return "[E] UP TO FLOOR %d" % dest
+	return "[E] DOWN TO FLOOR %d" % dest
+
+
+func _try_use_stairs() -> bool:
+	var stair := _nearest_stair()
+	if stair == null:
+		return false
+	stair_pending = stair.get_meta("data")
+	stair_phase = "out"
+	stair_fade_left = HeistConfig.STAIR_FADE_TIME
+	return true
+
+
+func _tick_stairs(delta: float) -> void:
+	if stair_phase == "":
+		return
+	stair_fade_left = maxf(0.0, stair_fade_left - delta)
+	var t := 1.0 - (stair_fade_left / HeistConfig.STAIR_FADE_TIME)
+	if stair_phase == "out":
+		stair_fade.color.a = t
+		if stair_fade_left <= 0.0:
+			_arrive_from_stairs()
+			stair_phase = "in"
+			stair_fade_left = HeistConfig.STAIR_FADE_TIME
+	elif stair_phase == "in":
+		stair_fade.color.a = 1.0 - t
+		if stair_fade_left <= 0.0:
+			stair_phase = ""
+			stair_fade.color.a = 0.0
+
+
+func _arrive_from_stairs() -> void:
+	_save_floor_state()
+	var dest := int(stair_pending["to_floor"])
+	var landing: Vector2 = stair_pending["landing"]
+	_show_floor(dest, true)
+	player.global_position = landing
+	var away := landing - Vector2(stair_pending["pos"])
+	# Face away from the stairwell we arrived beside.
+	var source := _stair_on_floor(dest, floor_number)
+	if source != Vector2.ZERO:
+		away = landing - source
+	if away.length() > 0.0:
+		player.facing = away.normalized()
+	stair_cooldown_left = HeistConfig.STAIR_COOLDOWN
+	arrival_grace_left = HeistConfig.STAIR_GRACE
+	floor_banner_left = HeistConfig.FLOOR_BANNER_TIME
+	_clear_effects()
+	_update_fog()
+	_refresh_hud()
+
+
+func _stair_on_floor(floor_n: int, from_floor: int) -> Vector2:
+	var layout: Dictionary = floor_states[floor_n - 1]["layout"]
+	for stair in layout.get("stairs", []):
+		if int(stair["to_floor"]) == from_floor:
+			return stair["pos"]
+	return Vector2.ZERO
+
+
+func show_floor_now(floor_n: int) -> void:
+	_save_floor_state()
+	_show_floor(floor_n, true)
+	_update_fog()
+	_refresh_hud()
+
+
+func _build_floor_states(job_number: int) -> void:
+	floor_states.clear()
+	for floor_n in range(1, HeistConfig.FLOOR_COUNT + 1):
+		var base: Dictionary = Layouts.for_floor(job_number, floor_n)
+		var cameras_needed := int(HeistConfig.FLOOR_CAMERAS[job_number][floor_n - 1])
+		var layout: Dictionary = JobShuffle.apply(base, job_number, run_state.floor_seed(job_number, floor_n), cameras_needed)
+		if floor_n >= 3:
+			for stair in layout.get("stairs", []):
+				if str(stair["dir"]) == "down":
+					layout["landing_buffer"] = stair["landing"]
+		floor_states.append({
+			"layout": layout,
+			"opened": [],
+			"guards": [],
+			"cameras": [],
+			"scouted": {},
+			"drops": [],
+			"shortcuts": [],
+			"clue_seen": {},
+		})
+
+
+func _save_floor_state() -> void:
+	if floor_states.is_empty() or floor_number < 1 or floor_number > floor_states.size():
+		return
+	var state: Dictionary = floor_states[floor_number - 1]
+	var opened: Array = []
+	for container in containers:
+		opened.append(container.opened)
+	state["opened"] = opened
+	var guard_state: Array = []
+	for guard in guards:
+		guard_state.append({
+			"pos": guard.global_position,
+			"waypoint_index": guard.waypoint_index,
+			"pause_left": guard.pause_left,
+			"facing": guard.facing,
+		})
+	state["guards"] = guard_state
+	var camera_state: Array = []
+	for camera in cameras:
+		camera_state.append({"scouted": camera.scouted, "breaker_off": camera.breaker_off})
+	state["cameras"] = camera_state
+	state["scouted"] = scouted.duplicate()
+	state["clue_seen"] = clue_seen.duplicate()
+	var drops: Array = []
+	for drop in dropped_items:
+		if drop != null and is_instance_valid(drop):
+			drops.append({"pos": drop.global_position, "item": drop.item.duplicate(), "scouted": drop.scouted})
+	state["drops"] = drops
+	var shortcut_state: Array = []
+	for shortcut in shortcuts:
+		shortcut_state.append({"used": shortcut.used, "scouted": shortcut.scouted})
+	state["shortcuts"] = shortcut_state
+	var stair_state: Array = []
+	for stair in stair_nodes:
+		stair_state.append(stair.scouted)
+	state["stairs"] = stair_state
+
+
+func _show_floor(floor_n: int, restore: bool) -> void:
+	floor_number = floor_n
+	var state: Dictionary = floor_states[floor_n - 1]
+	current_layout = state["layout"]
+	map.load_layout(current_layout)
+	if wall_layer:
+		wall_layer.queue_redraw()
+	scouted = state.get("scouted", {}).duplicate()
+	clue_seen = state.get("clue_seen", {}).duplicate()
+	if containers.size() == 8:
+		_configure_containers()
+	else:
+		_rebuild_containers()
+	if restore:
+		var opened: Array = state.get("opened", [])
+		for i in mini(opened.size(), containers.size()):
+			containers[i].opened = bool(opened[i])
+			containers[i].queue_redraw()
+	_rebuild_guards()
+	if restore:
+		var guard_state: Array = state.get("guards", [])
+		for i in mini(guard_state.size(), guards.size()):
+			guards[i].global_position = guard_state[i]["pos"]
+			guards[i].waypoint_index = int(guard_state[i]["waypoint_index"])
+			guards[i].pause_left = float(guard_state[i]["pause_left"])
+			guards[i].facing = guard_state[i]["facing"]
+	_rebuild_cameras()
+	if cameras_disabled:
+		for camera in cameras:
+			camera.set_breaker_off(true)
+	_rebuild_shortcuts()
+	if restore:
+		var shortcut_state: Array = state.get("shortcuts", [])
+		for i in mini(shortcut_state.size(), shortcuts.size()):
+			shortcuts[i].scouted = bool(shortcut_state[i]["scouted"])
+			if bool(shortcut_state[i]["used"]):
+				shortcuts[i].mark_used()
+	_rebuild_stairs()
+	if restore:
+		var stair_state: Array = state.get("stairs", [])
+		for i in mini(stair_state.size(), stair_nodes.size()):
+			stair_nodes[i].scouted = bool(stair_state[i])
+	_clear_drops()
+	if restore:
+		for drop_data in state.get("drops", []):
+			var drop := Node2D.new()
+			drop.set_script(load("res://scripts/dropped_loot.gd"))
+			drops_root.add_child(drop)
+			drop.setup(drop_data["pos"], drop_data["item"])
+			drop.scouted = bool(drop_data["scouted"])
+			dropped_items.append(drop)
+	van.visible = floor_n == 1
+	toast_queue.clear()
+	toast_left = 0.0
+	hud.set_toast("")
+	if alarm_started:
+		for guard in guards:
+			guard.set_alarm_mode(true)
+		for camera in cameras:
+			camera.set_alarm_mode(true)
+	_apply_lens()
+
+
+func _rebuild_stairs() -> void:
+	for stair in stair_nodes:
+		if stair != null and is_instance_valid(stair):
+			stair.queue_free()
+	stair_nodes.clear()
+	for data in current_layout.get("stairs", []):
+		var stair := Node2D.new()
+		stair.set_script(load("res://scripts/stairs.gd"))
+		stairs_root.add_child(stair)
+		stair.setup(str(data["dir"]), data["pos"])
+		stair.set_meta("data", data)
+		stair_nodes.append(stair)
 
 
 func latch_is_blocking() -> bool:

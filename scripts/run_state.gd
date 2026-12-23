@@ -40,6 +40,12 @@ func job_seed(job_number: int) -> int:
 	return int(run_seed) * 1009 + job_number * 9176 + 17
 
 
+func floor_seed(building: int, floor_number: int) -> int:
+	if floor_number <= 1:
+		return job_seed(building)
+	return job_seed(building) * 31 + floor_number * 17 + building * 13
+
+
 func snapshot_job_charges() -> void:
 	job_start_smoke = smoke_charges
 	job_start_emp = emp_charges

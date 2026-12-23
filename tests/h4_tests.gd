@@ -50,6 +50,7 @@ func test_public_casing_ignores_detection() -> void:
 	await _simulate_seconds(0.6)
 	_check(main.player.detection == 0.0, "public casing does not fill guard detection")
 
+	main.show_floor_now(3)
 	var camera = main.cameras[0]
 	camera.global_position = Vector2(640.0, 500.0)
 	camera.facing = Vector2.DOWN

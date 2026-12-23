@@ -4,7 +4,7 @@ extends RefCounted
 ## Builds one job's shuffled safes, clues, cameras, and restricted rooms from a seed.
 
 
-static func apply(base: Dictionary, job_number: int, seed: int) -> Dictionary:
+static func apply(base: Dictionary, job_number: int, seed: int, camera_count: int = -1) -> Dictionary:
 	var layout: Dictionary = base.duplicate(true)
 	var rng := RandomNumberGenerator.new()
 	rng.seed = seed
@@ -30,7 +30,10 @@ static func apply(base: Dictionary, job_number: int, seed: int) -> Dictionary:
 	layout["watch_waypoint"] = slots[watch_i]["watch"]
 	layout["slot_kinds"] = _kinds_for(slots.size(), main_i, dust_i, watch_i, decoy_a, decoy_b)
 	layout["restricted"] = _restricted_for(layout, slots[main_i])
-	layout["cameras"] = _pick_cameras(layout, job_number, main_i, dust_i, watch_i, rng)
+	var need := camera_count
+	if need < 0:
+		need = int(HeistConfig.job_data(job_number)["cameras"])
+	layout["cameras"] = _pick_cameras(layout, need, main_i, dust_i, watch_i, rng)
 	layout["patrols"] = _patrols_with_watch(layout, slots[watch_i])
 	layout["watch_guard_index"] = layout["patrols_watch_index"]
 	layout["shuffle_seed"] = seed
@@ -53,13 +56,20 @@ static func _kinds_for(count: int, main_i: int, dust_i: int, watch_i: int, decoy
 
 
 static func _restricted_for(layout: Dictionary, main_slot: Dictionary) -> Array:
-	if str(layout.get("id", "")) == "vault_hq":
-		return layout.get("vault_wings", [])
+	var floor_number := int(layout.get("floor", 1))
+	if floor_number >= 3:
+		return [Rect2(HeistConfig.BUILDING_LEFT, HeistConfig.BUILDING_TOP, HeistConfig.BUILDING_RIGHT - HeistConfig.BUILDING_LEFT, HeistConfig.BUILDING_BOTTOM - HeistConfig.BUILDING_TOP)]
+	if str(layout.get("id", "")).begins_with("vault_hq"):
+		var wings: Array = layout.get("vault_wings", []).duplicate()
+		if floor_number == 2:
+			wings.append(main_slot["room"])
+		return wings
 	return [main_slot["room"]]
 
 
-static func _pick_cameras(layout: Dictionary, job_number: int, main_i: int, dust_i: int, watch_i: int, rng: RandomNumberGenerator) -> Array:
-	var need := int(HeistConfig.job_data(job_number)["cameras"])
+static func _pick_cameras(layout: Dictionary, need: int, main_i: int, dust_i: int, watch_i: int, rng: RandomNumberGenerator) -> Array:
+	if need <= 0:
+		return []
 	var mounts: Array = layout["mounts"]
 	var valuable := [main_i, dust_i, watch_i]
 	var eligible: Array = []

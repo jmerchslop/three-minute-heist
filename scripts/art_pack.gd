@@ -37,9 +37,9 @@ const VAN_ANGLE := 0.0
 
 
 static func floor_for_layout(layout_id: String) -> Texture2D:
-	if layout_id == "art_gallery":
+	if layout_id.begins_with("art_gallery"):
 		return FLOOR_GALLERY
-	if layout_id == "vault_hq":
+	if layout_id.begins_with("vault_hq"):
 		return FLOOR_VAULT
 	return FLOOR_BANK
 

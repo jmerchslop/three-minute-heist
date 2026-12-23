@@ -40,7 +40,7 @@ func test_boot_prep_state() -> void:
 	_check(not main.countdown_running, "no countdown in prep")
 	_check(not main.is_countdown_visible(), "countdown is hidden in prep")
 	_check(main.hud.countdown_label.text == "", "countdown label is empty in prep")
-	_check(main.guards.size() == 3, "three guards spawn")
+	_check(main.building_guard_count() == 3, "three guards spawn")
 	_check(main.containers.size() == 8, "eight containers spawn")
 
 
@@ -105,7 +105,7 @@ func test_clue_assignment() -> void:
 	_check(cable_end.distance_to(wired.global_position) <= 1.0, "cable trail ends at the main wired safe")
 	_check(cable_end.distance_to(HeistConfig.MAIN_SAFE_POS) <= 1.0, "cable end matches main safe position")
 
-	var watch_guard = main.guards[HeistConfig.WATCH_GUARD_INDEX]
+	var watch_guard = main.guards[int(main.current_layout["watch_guard_index"])]
 	var watch_found := false
 	var watch_pause := 0.0
 	for wp in watch_guard.waypoints:

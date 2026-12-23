@@ -122,6 +122,14 @@ func restricted_zones() -> Array:
 
 
 func is_restricted(point: Vector2) -> bool:
+	if int(layout.get("floor", 1)) >= 3:
+		var landing: Vector2 = layout.get("landing_buffer", Vector2.ZERO)
+		if landing != Vector2.ZERO and point.distance_to(landing) <= HeistConfig.STAIR_LANDING_BUFFER:
+			return false
+		for stair in layout.get("stairs", []):
+			var stair_pos: Vector2 = stair["pos"]
+			if point.distance_to(stair_pos) <= 40.0:
+				return false
 	for zone in restricted_zones():
 		var rect: Rect2 = zone
 		if rect.has_point(point):

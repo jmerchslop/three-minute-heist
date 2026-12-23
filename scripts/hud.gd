@@ -31,6 +31,10 @@ var toast_pill: ColorRect
 var prompt_pill: ColorRect
 var bag_pill: ColorRect
 var controls_pill: ColorRect
+var escape_pill: ColorRect
+var escape_callout: Label
+var floor_banner_pill: ColorRect
+var floor_banner: Label
 var overload_badge: Label
 var overload_pill: ColorRect
 var last_greed_bonus: int = 0
@@ -81,6 +85,18 @@ func _ready() -> void:
 	trespass_label = _make_label(Vector2(390.0, 42.0), 14, Color(1.0, 0.86, 0.86))
 	trespass_label.size = Vector2(500.0, 20.0)
 	trespass_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	escape_pill = _make_pill(Vector2(390.0, 40.0), Vector2(500.0, 22.0), Color(0.18, 0.12, 0.02, 0.92))
+	escape_pill.visible = false
+	escape_callout = _make_label(Vector2(390.0, 41.0), 13, HeistConfig.COLOR_STAIR_ARROW)
+	escape_callout.size = Vector2(500.0, 20.0)
+	escape_callout.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	escape_callout.visible = false
+	floor_banner_pill = _make_pill(Vector2(490.0, 250.0), Vector2(300.0, 36.0), Color(0.08, 0.10, 0.14, 0.92))
+	floor_banner_pill.visible = false
+	floor_banner = _make_label(Vector2(490.0, 254.0), 22, Color(0.96, 0.97, 0.94))
+	floor_banner.size = Vector2(300.0, 28.0)
+	floor_banner.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	floor_banner.visible = false
 	toast_pill = _make_pill(Vector2(250.0, 556.0), Vector2(780.0, 30.0), Color(0.08, 0.09, 0.12, 0.92))
 	toast_pill.visible = false
 	toast_label = _make_label(Vector2(250.0, 560.0), 16, Color(0.95, 0.82, 0.28))
@@ -389,6 +405,22 @@ func set_overload_badge(show_badge: bool) -> void:
 	overload_badge.visible = show_badge
 	overload_pill.visible = show_badge
 	overload_badge.text = HeistConfig.BADGE_OVERLOADED if show_badge else ""
+
+
+func set_escape_callout(show_callout: bool) -> void:
+	if escape_pill == null:
+		return
+	escape_pill.visible = show_callout
+	escape_callout.visible = show_callout
+	escape_callout.text = HeistConfig.ESCAPE_CALLOUT if show_callout else ""
+
+
+func show_floor_banner(text: String) -> void:
+	if floor_banner == null:
+		return
+	floor_banner.visible = text != ""
+	floor_banner_pill.visible = text != ""
+	floor_banner.text = text
 
 
 func set_controls_drop(overloaded: bool, heist_live: bool) -> void:
