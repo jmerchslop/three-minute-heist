@@ -175,15 +175,22 @@ func sprite_texture() -> Texture2D:
 	return ArtPack.THIEF_CRIMINAL if masked else ArtPack.THIEF_CIVILIAN
 
 
+func bundle_texture() -> Texture2D:
+	if not is_overloaded():
+		return null
+	return ArtPack.LOOT_BUNDLE
+
+
 func _draw() -> void:
 	var tint := Color.WHITE
 	if flash_left > 0.0:
 		tint = Color(1.0, 1.0, 0.85)
 	ArtPack.draw_centered(self, sprite_texture(), ArtPack.SIZE_THIEF, facing.angle(), tint)
 	if is_overloaded():
-		var back := -facing.normalized() * 10.0
-		draw_rect(Rect2(back.x - 6.0, back.y - 6.0, 12.0, 12.0), HeistConfig.COLOR_OVERLOAD)
-		draw_rect(Rect2(back.x - 6.0, back.y - 6.0, 12.0, 12.0), Color(0.12, 0.08, 0.02), false, 1.5)
+		var back := -facing.normalized() * 16.0
+		draw_set_transform(back, facing.angle(), Vector2.ONE)
+		draw_texture_rect(ArtPack.LOOT_BUNDLE, Rect2(-ArtPack.SIZE_BUNDLE * 0.5, ArtPack.SIZE_BUNDLE), false)
+		draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 
 	if mask_progress > 0.0:
 		var ratio := clampf(mask_progress / HeistConfig.MASK_HOLD_TIME, 0.0, 1.0)

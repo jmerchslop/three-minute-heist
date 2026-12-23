@@ -9,6 +9,7 @@ var layout: Dictionary = {}
 var cable_mode: String = "hidden"
 var junction_mode: String = "hidden"
 var dust_mode: String = "hidden"
+var hatch_tile_preview: bool = false
 
 
 func _ready() -> void:
@@ -159,7 +160,15 @@ func _draw_landing_buffer() -> void:
 	draw_arc(landing, radius, 0.0, TAU, 48, Color(0.62, 0.82, 0.95, 0.85), 2.0)
 
 
+func set_hatch_tile_preview(enabled: bool) -> void:
+	hatch_tile_preview = enabled
+	queue_redraw()
+
+
 func _draw_hatch(rect: Rect2) -> void:
+	if hatch_tile_preview:
+		ArtPack.draw_tiled(self, ArtPack.HATCH_TILE, rect)
+		return
 	var step := 14.0
 	var x := rect.position.x - rect.size.y
 	while x < rect.end.x:
@@ -204,13 +213,8 @@ func _draw_junction_box() -> void:
 	if junction_mode == "hidden":
 		return
 	var p: Vector2 = layout.get("junction", HeistConfig.JUNCTION_BOX_POS)
-	var fill := HeistConfig.COLOR_JUNCTION
-	var edge := Color(0.9, 0.8, 0.2)
-	if junction_mode == "memory":
-		fill.a = HeistConfig.SCOUTED_OPACITY
-		edge.a = HeistConfig.SCOUTED_OPACITY
-	draw_rect(Rect2(p.x - 8.0, p.y - 8.0, 16.0, 16.0), fill)
-	draw_rect(Rect2(p.x - 8.0, p.y - 8.0, 16.0, 16.0), edge, false, 2.0)
+	var fade := HeistConfig.SCOUTED_OPACITY if junction_mode == "memory" else 1.0
+	draw_texture_rect(ArtPack.JUNCTION_BOX, Rect2(p - ArtPack.SIZE_JUNCTION * 0.5, ArtPack.SIZE_JUNCTION), false, Color(1, 1, 1, fade))
 
 
 func _draw_gold_dust() -> void:
@@ -223,6 +227,10 @@ func _draw_gold_dust() -> void:
 
 func draw_cable_memory(item: CanvasItem, path: Array) -> void:
 	_draw_cable_path(item, path, HeistConfig.SCOUTED_OPACITY)
+
+
+func draw_junction_memory(item: CanvasItem, origin: Vector2) -> void:
+	item.draw_texture_rect(ArtPack.JUNCTION_BOX, Rect2(origin - ArtPack.SIZE_JUNCTION * 0.5, ArtPack.SIZE_JUNCTION), false, Color(1, 1, 1, HeistConfig.SCOUTED_OPACITY))
 
 
 func draw_gold_memory(item: CanvasItem, origin: Vector2) -> void:

@@ -136,18 +136,24 @@ func refresh() -> void:
 		card["price"].text = "$%d" % price
 		var is_sold: bool = sold[i]
 		var affordable := run_state.banked_cash >= price and not is_sold
+		var icon: TextureRect = card["icon"]
+		icon.texture = ArtPack.upgrade_icon(upgrade_id)
+		icon.visible = icon.texture != null
 		if is_sold:
 			card["panel"].color = HeistConfig.COLOR_CARD_SOLD
 			card["buy"].text = "SOLD"
 			card["buy"].disabled = true
+			icon.modulate = Color(1, 1, 1, 0.4)
 		elif affordable:
 			card["panel"].color = HeistConfig.COLOR_CARD
 			card["buy"].text = "BUY"
 			card["buy"].disabled = false
+			icon.modulate = Color.WHITE
 		else:
 			card["panel"].color = HeistConfig.COLOR_CARD_GREY
 			card["buy"].text = "BUY"
 			card["buy"].disabled = true
+			icon.modulate = Color(1, 1, 1, 0.45)
 
 	reroll_button.disabled = not can_reroll()
 	reroll_button.text = "REROLL - $%d" % HeistConfig.REROLL_COST
@@ -227,9 +233,17 @@ func _make_card(index: int) -> Dictionary:
 	panel.gui_input.connect(_on_card_input.bind(index))
 	root_panel.add_child(panel)
 
+	var icon := TextureRect.new()
+	icon.position = Vector2(12.0, 12.0)
+	icon.size = ArtPack.SIZE_UPGRADE
+	icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	panel.add_child(icon)
+
 	var name_label := Label.new()
-	name_label.position = Vector2(16.0, 16.0)
-	name_label.size = Vector2(248.0, 32.0)
+	name_label.position = Vector2(58.0, 16.0)
+	name_label.size = Vector2(206.0, 32.0)
 	name_label.add_theme_font_size_override("font_size", 22)
 	name_label.add_theme_color_override("font_color", Color(0.08, 0.10, 0.12))
 	panel.add_child(name_label)
@@ -261,7 +275,14 @@ func _make_card(index: int) -> Dictionary:
 		"desc": desc_label,
 		"price": price_label,
 		"buy": buy,
+		"icon": icon,
 	}
+
+
+func card_icon_texture(index: int) -> Texture2D:
+	if index < 0 or index >= cards.size():
+		return null
+	return cards[index]["icon"].texture
 
 
 func _label(pos: Vector2, font_size: int, color: Color) -> Label:

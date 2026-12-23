@@ -7,10 +7,16 @@ signal clear_pressed
 signal enter_pressed
 signal close_pressed
 
-var panel: ColorRect
+const PANEL_POS := Vector2(460.0, 140.0)
+const SLOT_CENTERS := [42.0, 100.0, 157.0]
+
+var panel: Control
+var panel_art: TextureRect
+var display_art: TextureRect
 var known_label: Label
-var entry_label: Label
 var status_label: Label
+var digit_labels: Array[Label] = []
+var buttons: Array[Button] = []
 var entry: String = ""
 var shake_left: float = 0.0
 var flash_left: float = 0.0
@@ -30,6 +36,7 @@ func open_keypad(known: String) -> void:
 	known_label.text = "KNOWN: %s" % known
 	_refresh_entry()
 	panel.modulate = Color.WHITE
+	panel.position = PANEL_POS
 
 
 func close_keypad() -> void:
@@ -71,56 +78,80 @@ func show_short() -> void:
 	shake_left = 0.25
 
 
+func panel_texture() -> Texture2D:
+	return panel_art.texture if panel_art else null
+
+
+func display_texture() -> Texture2D:
+	return display_art.texture if display_art else null
+
+
+func button_texture(button: Button, hovered: bool) -> Texture2D:
+	var box: StyleBox = button.get_theme_stylebox("hover" if hovered else "normal")
+	if box is StyleBoxTexture:
+		return (box as StyleBoxTexture).texture
+	return null
+
+
 func tick_keypad(delta: float) -> void:
 	if not visible:
 		return
 	if shake_left > 0.0:
 		shake_left = maxf(0.0, shake_left - delta)
-		panel.position.x = 390.0 + sin(shake_left * 40.0) * 8.0
+		panel.position.x = PANEL_POS.x + sin(shake_left * 40.0) * 8.0
 	else:
-		panel.position.x = 390.0
+		panel.position.x = PANEL_POS.x
 	if flash_left > 0.0:
 		flash_left = maxf(0.0, flash_left - delta)
-		panel.color = HeistConfig.COLOR_KEYPAD_NAVY.lerp(flash_color, flash_left / 0.35)
+		panel.modulate = Color.WHITE.lerp(flash_color, flash_left / 0.35)
 	else:
-		panel.color = HeistConfig.COLOR_KEYPAD_NAVY
+		panel.modulate = Color.WHITE
 
 
 func _refresh_entry() -> void:
-	var shown := ""
 	for i in 3:
-		if i > 0:
-			shown += "  "
-		shown += entry[i] if i < entry.length() else "_"
-	entry_label.text = shown
+		digit_labels[i].text = entry[i] if i < entry.length() else "_"
 
 
 func _build() -> void:
-	var outline := ColorRect.new()
-	outline.position = Vector2(386.0, 136.0)
-	outline.size = Vector2(508.0, 448.0)
-	outline.color = Color(0.04, 0.05, 0.08)
-	outline.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	add_child(outline)
-	panel = ColorRect.new()
-	panel.position = Vector2(390.0, 140.0)
-	panel.size = Vector2(500.0, 440.0)
-	panel.color = HeistConfig.COLOR_KEYPAD_NAVY
+	panel = Control.new()
+	panel.position = PANEL_POS
+	panel.size = ArtPack.SIZE_KEYPAD_PANEL
 	panel.mouse_filter = Control.MOUSE_FILTER_STOP
 	add_child(panel)
 
-	var title := _label(Vector2(20.0, 16.0), 26, HeistConfig.COLOR_VAULT_TRIM)
+	panel_art = TextureRect.new()
+	panel_art.texture = ArtPack.KEYPAD_PANEL
+	panel_art.size = ArtPack.SIZE_KEYPAD_PANEL
+	panel_art.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	panel_art.stretch_mode = TextureRect.STRETCH_SCALE
+	panel_art.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	panel.add_child(panel_art)
+
+	var title := _label(Vector2(20.0, 18.0), 24, HeistConfig.COLOR_VAULT_TRIM)
 	title.text = "GRAND VAULT"
-	title.size = Vector2(460.0, 32.0)
+	title.size = Vector2(320.0, 30.0)
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	known_label = _label(Vector2(20.0, 56.0), 18, Color(0.95, 0.82, 0.40))
-	known_label.size = Vector2(460.0, 24.0)
+	known_label = _label(Vector2(20.0, 50.0), 16, Color(0.95, 0.82, 0.40))
+	known_label.size = Vector2(320.0, 22.0)
 	known_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	entry_label = _label(Vector2(20.0, 90.0), 32, Color(0.96, 0.97, 0.94))
-	entry_label.size = Vector2(460.0, 40.0)
-	entry_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	status_label = _label(Vector2(20.0, 132.0), 16, HeistConfig.COLOR_KEYPAD_BAD)
-	status_label.size = Vector2(460.0, 22.0)
+
+	display_art = TextureRect.new()
+	display_art.texture = ArtPack.KEYPAD_DISPLAY
+	display_art.position = Vector2(80.0, 78.0)
+	display_art.size = ArtPack.SIZE_KEYPAD_DISPLAY
+	display_art.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	display_art.stretch_mode = TextureRect.STRETCH_SCALE
+	display_art.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	panel.add_child(display_art)
+	for i in 3:
+		var digit := _label(Vector2(80.0 + SLOT_CENTERS[i] - 16.0, 90.0), 28, Color(0.96, 0.97, 0.94))
+		digit.size = Vector2(32.0, 40.0)
+		digit.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		digit_labels.append(digit)
+
+	status_label = _label(Vector2(16.0, 146.0), 14, HeistConfig.COLOR_KEYPAD_BAD)
+	status_label.size = Vector2(328.0, 20.0)
 	status_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 
 	var keys := [
@@ -130,14 +161,14 @@ func _build() -> void:
 	]
 	for row in keys.size():
 		for col in 3:
-			_digit_button(keys[row][col], Vector2(70.0 + col * 120.0, 170.0 + row * 52.0))
-	_text_button("CLR", Vector2(70.0, 326.0), func(): clear_pressed.emit())
-	_digit_button(0, Vector2(190.0, 326.0))
-	_text_button("ENTER", Vector2(310.0, 326.0), func(): enter_pressed.emit())
-	_text_button("CLOSE", Vector2(190.0, 378.0), func(): close_pressed.emit())
-	var hint := _label(Vector2(20.0, 412.0), 13, Color(0.75, 0.82, 0.90))
+			_digit_button(keys[row][col], Vector2(36.0 + col * 108.0, 156.0 + row * 56.0))
+	_text_button("CLR", Vector2(36.0, 324.0), func(): clear_pressed.emit())
+	_digit_button(0, Vector2(144.0, 324.0))
+	_text_button("ENTER", Vector2(252.0, 324.0), func(): enter_pressed.emit())
+	_text_button("CLOSE", Vector2(20.0, 380.0), func(): close_pressed.emit())
+	var hint := _label(Vector2(100.0, 400.0), 11, Color(0.75, 0.82, 0.90))
 	hint.text = "0-9 Type - ENTER Confirm - ESC Close"
-	hint.size = Vector2(460.0, 18.0)
+	hint.size = Vector2(240.0, 16.0)
 	hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 
 
@@ -149,9 +180,29 @@ func _text_button(text: String, pos: Vector2, callback: Callable) -> void:
 	var button := Button.new()
 	button.text = text
 	button.position = pos
-	button.size = Vector2(100.0, 42.0)
+	button.size = ArtPack.SIZE_KEYPAD_BUTTON
+	button.focus_mode = Control.FOCUS_NONE
+	_style_button(button)
 	button.pressed.connect(callback)
 	panel.add_child(button)
+	buttons.append(button)
+
+
+func _style_button(button: Button) -> void:
+	button.add_theme_stylebox_override("normal", _button_box(ArtPack.KEYPAD_BUTTON))
+	button.add_theme_stylebox_override("hover", _button_box(ArtPack.KEYPAD_BUTTON_PRESSED))
+	button.add_theme_stylebox_override("pressed", _button_box(ArtPack.KEYPAD_BUTTON_PRESSED))
+	button.add_theme_stylebox_override("focus", _button_box(ArtPack.KEYPAD_BUTTON_PRESSED))
+	button.add_theme_color_override("font_color", Color(0.96, 0.97, 0.94))
+	button.add_theme_color_override("font_hover_color", Color(0.96, 0.97, 0.94))
+	button.add_theme_color_override("font_pressed_color", Color(0.96, 0.97, 0.94))
+	button.add_theme_font_size_override("font_size", 16)
+
+
+func _button_box(texture: Texture2D) -> StyleBoxTexture:
+	var box := StyleBoxTexture.new()
+	box.texture = texture
+	return box
 
 
 func _label(pos: Vector2, size: int, color: Color) -> Label:

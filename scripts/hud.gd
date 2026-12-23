@@ -36,8 +36,11 @@ var escape_pill: ColorRect
 var escape_callout: Label
 var floor_banner_pill: ColorRect
 var floor_banner: Label
-var vault_pill: ColorRect
+var vault_pill: Control
+var vault_note: TextureRect
 var vault_tracker: Label
+var bag_icon: TextureRect
+var bag_tier: int = HeistConfig.BAG_TIER_STANDARD
 var overload_badge: Label
 var overload_pill: ColorRect
 var last_greed_bonus: int = 0
@@ -57,8 +60,16 @@ func _ready() -> void:
 	phase_label = _make_label(Vector2(280.0, 12.0), 20, Color(0.08, 0.12, 0.18))
 	phase_label.visible = false
 	bag_pill = _make_pill(Vector2(968.0, 8.0), Vector2(300.0, 26.0), Color(0.06, 0.08, 0.12, 0.82))
-	bag_label = _make_label(Vector2(980.0, 12.0), 18, Color(0.96, 0.97, 0.94))
-	bag_label.size = Vector2(284.0, 24.0)
+	bag_icon = TextureRect.new()
+	bag_icon.position = Vector2(974.0, 9.0)
+	bag_icon.size = ArtPack.SIZE_BAG_HUD
+	bag_icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	bag_icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	bag_icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	bag_icon.texture = ArtPack.BAG_STANDARD
+	add_child(bag_icon)
+	bag_label = _make_label(Vector2(1000.0, 12.0), 18, Color(0.96, 0.97, 0.94))
+	bag_label.size = Vector2(260.0, 24.0)
 	bag_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	overload_pill = _make_pill(Vector2(900.0, 38.0), Vector2(360.0, 22.0), Color(0.18, 0.12, 0.02, 0.92))
 	overload_pill.visible = false
@@ -102,10 +113,18 @@ func _ready() -> void:
 	floor_banner.size = Vector2(300.0, 28.0)
 	floor_banner.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	floor_banner.visible = false
-	vault_pill = _make_pill(Vector2(968.0, 64.0), Vector2(300.0, 24.0), Color(0.06, 0.08, 0.12, 0.82))
-	vault_tracker = _make_label(Vector2(980.0, 66.0), 15, HeistConfig.COLOR_CLUE)
-	vault_tracker.size = Vector2(284.0, 20.0)
-	vault_tracker.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	vault_note = TextureRect.new()
+	vault_note.position = Vector2(1112.0, 64.0)
+	vault_note.size = ArtPack.SIZE_CODE_NOTE
+	vault_note.texture = ArtPack.VAULT_CODE_NOTE
+	vault_note.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	vault_note.stretch_mode = TextureRect.STRETCH_SCALE
+	vault_note.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(vault_note)
+	vault_pill = vault_note
+	vault_tracker = _make_label(Vector2(1118.0, 80.0), 13, Color(0.12, 0.08, 0.04))
+	vault_tracker.size = Vector2(148.0, 22.0)
+	vault_tracker.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	vault_tracker.text = "VAULT: _ - _ - _"
 	toast_pill = _make_pill(Vector2(250.0, 556.0), Vector2(780.0, 30.0), Color(0.08, 0.09, 0.12, 0.92))
 	toast_pill.visible = false
@@ -174,6 +193,8 @@ func tick_hud(delta: float) -> void:
 		job_pill.visible = job_label.text != ""
 	if bag_pill:
 		bag_pill.visible = bag_label.text != ""
+	if bag_icon:
+		bag_icon.visible = bag_label.text != ""
 	if controls_pill:
 		controls_pill.visible = controls_label.visible and controls_label.text != ""
 
@@ -431,10 +452,29 @@ func set_vault_tracker(text: String, complete: bool, opened: bool) -> void:
 	if vault_tracker == null:
 		return
 	vault_tracker.visible = text != ""
-	vault_pill.visible = text != ""
+	if vault_note:
+		vault_note.visible = text != ""
 	vault_tracker.text = text
-	var color := HeistConfig.COLOR_VAULT_TRIM if complete or opened else HeistConfig.COLOR_CLUE
+	var color := Color(0.42, 0.28, 0.04) if complete or opened else Color(0.12, 0.08, 0.04)
 	vault_tracker.add_theme_color_override("font_color", color)
+
+
+func set_bag_tier(tier: int) -> void:
+	bag_tier = tier
+	if bag_icon:
+		bag_icon.texture = ArtPack.bag_icon(tier)
+
+
+func bag_icon_texture() -> Texture2D:
+	return bag_icon.texture if bag_icon else null
+
+
+func vault_note_texture() -> Texture2D:
+	return vault_note.texture if vault_note else null
+
+
+func gadget_icon_texture(is_smoke: bool) -> Texture2D:
+	return ArtPack.GADGET_SMOKE if is_smoke else ArtPack.GADGET_EMP
 
 
 func show_floor_banner(text: String) -> void:
@@ -550,11 +590,9 @@ func _draw_gadget_slot(pos: Vector2, is_smoke: bool, charges: int) -> void:
 	var panel := Color(0.12, 0.14, 0.18, 0.55 if dim else 0.9)
 	_gadgets.draw_rect(Rect2(pos, Vector2(108.0, 52.0)), panel)
 	_gadgets.draw_rect(Rect2(pos, Vector2(108.0, 52.0)), Color(0.7, 0.75, 0.8, 0.4 if dim else 0.9), false, 2.0)
-	var icon_center := pos + Vector2(22.0, 26.0)
-	if is_smoke:
-		_gadgets.draw_circle(icon_center, 10.0, Color(0.55, 0.57, 0.60, 0.35 if dim else 0.9))
-	else:
-		_gadgets.draw_arc(icon_center, 10.0, 0.0, TAU, 20, Color(0.25, 0.55, 0.95, 0.35 if dim else 1.0), 2.5)
+	var icon := ArtPack.GADGET_SMOKE if is_smoke else ArtPack.GADGET_EMP
+	var icon_pos := pos + Vector2(6.0, 10.0)
+	_gadgets.draw_texture_rect(icon, Rect2(icon_pos, ArtPack.SIZE_GADGET), false, Color(1, 1, 1, 0.35 if dim else 1.0))
 	var font := ThemeDB.fallback_font
 	var key_text := "[1/Q]" if is_smoke else "[2/F]"
 	var text_color := Color(0.75, 0.78, 0.82, 0.45 if dim else 1.0)

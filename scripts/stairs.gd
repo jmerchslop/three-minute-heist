@@ -1,6 +1,6 @@
 extends Node2D
 
-## Placeholder stairwell: navy pad, teal steps, amber UP or DOWN arrow.
+## Stairwell drawn with the Pack 2 up or down sprite.
 
 var direction: String = "up"
 var draw_mode: String = "hidden"
@@ -21,28 +21,12 @@ func set_draw_mode(mode: String) -> void:
 	queue_redraw()
 
 
+func sprite_texture() -> Texture2D:
+	return ArtPack.STAIRS_UP if direction == "up" else ArtPack.STAIRS_DOWN
+
+
 func _draw() -> void:
 	if draw_mode == "hidden":
 		return
 	var fade := 1.0 if draw_mode == "live" else HeistConfig.SCOUTED_OPACITY
-	var base := HeistConfig.COLOR_STAIR_BASE
-	base.a = fade
-	var ink := HeistConfig.COLOR_STAIR_INK
-	ink.a = fade
-	var step := HeistConfig.COLOR_STAIR_STEP
-	step.a = fade
-	var amber := HeistConfig.COLOR_STAIR_ARROW
-	amber.a = fade
-	draw_rect(Rect2(-32.0, -32.0, 64.0, 64.0), base)
-	draw_rect(Rect2(-32.0, -32.0, 64.0, 64.0), ink, false, 2.5)
-	for i in 6:
-		var y := -22.0 + float(i) * 8.0
-		draw_line(Vector2(-22.0, y), Vector2(22.0, y), step, 2.0)
-	var tip := Vector2(0.0, -10.0) if direction == "up" else Vector2(0.0, 10.0)
-	var tail := Vector2(0.0, 8.0) if direction == "up" else Vector2(0.0, -8.0)
-	draw_line(tail, tip, amber, 3.0)
-	draw_line(tip, tip + Vector2(-6.0, 6.0 if direction == "up" else -6.0), amber, 3.0)
-	draw_line(tip, tip + Vector2(6.0, 6.0 if direction == "up" else -6.0), amber, 3.0)
-	var font := ThemeDB.fallback_font
-	var label := "UP" if direction == "up" else "DOWN"
-	draw_string(font, Vector2(-14.0, 28.0), label, HORIZONTAL_ALIGNMENT_LEFT, -1, 11, amber)
+	ArtPack.draw_centered(self, sprite_texture(), ArtPack.SIZE_STAIRS, 0.0, Color(1, 1, 1, fade))

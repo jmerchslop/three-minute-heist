@@ -158,6 +158,10 @@ func _input(event: InputEvent) -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
+	if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_F9 and OS.is_debug_build():
+		map.set_hatch_tile_preview(not map.hatch_tile_preview)
+		get_viewport().set_input_as_handled()
+		return
 	if event.is_action_pressed("restart"):
 		_handle_restart()
 		get_viewport().set_input_as_handled()
@@ -1059,6 +1063,7 @@ func _refresh_hud() -> void:
 	hud.set_overload_badge(_job_active() and player.is_overloaded())
 	hud.set_controls_drop(player.is_overloaded(), phase == Phase.MASKED_UP or phase == Phase.ALARM)
 	hud.set_escape_callout(_escape_callout_visible())
+	hud.set_bag_tier(run_state.bag_tier)
 	hud.set_vault_tracker(_vault_tracker_text(), _vault_code_complete(), vault_opened)
 	if vault_banner_left > 0.0:
 		var payout := int(HeistConfig.VAULT_PAYOUTS[run_state.job_number])
@@ -1296,8 +1301,7 @@ func _draw_memory() -> void:
 	if scouted.get("dust", false) and not is_in_player_sight(current_layout.get("gold_dust", Vector2.ZERO)):
 		map.draw_gold_memory(memory_layer, current_layout["gold_dust"])
 	if scouted.get("junction", false) and not is_in_player_sight(current_layout.get("junction", Vector2.ZERO)):
-		var junction: Vector2 = current_layout["junction"]
-		memory_layer.draw_rect(Rect2(junction.x - 8.0, junction.y - 8.0, 16.0, 16.0), Color(0.45, 0.5, 0.58, fade))
+		map.draw_junction_memory(memory_layer, current_layout["junction"])
 	if map.lens_active:
 		var pulse := 0.28 + 0.22 * absf(sin(map.lens_time * 2.2))
 		var color := HeistConfig.COLOR_LENS_RING
