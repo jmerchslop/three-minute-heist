@@ -130,7 +130,7 @@ func test_next_jobs_scale() -> void:
 	_check(high2.cash_value == 1500, "Job 2 high-tier pays $1500")
 	_check(HeistConfig.round_payout(150, 1.25) == 190, "Job 2 decoy payout rounds to nearest $10")
 	_check(main.hud.job_label.text == "JOB 2/3 - ART GALLERY", "HUD shows Job 2 name")
-	_check(main.player.bag_label() == "BAG 0/4", "Job 2 bag starts empty")
+	_check(main.player.bag_label() == "STANDARD BAG: 0/4", "Job 2 bag starts empty")
 
 	await _escape_with_cash(200)
 	await _open_shop_from_escape()
@@ -161,7 +161,7 @@ func test_upgrade_effects() -> void:
 	_freeze_guards()
 
 	_check(main.player.bag_capacity == 6, "Bigger Duffel raises bag capacity to 6")
-	_check(main.player.bag_label() == "BAG 0/6", "HUD shows BAG 0/6")
+	_check(main.player.bag_label() == "GYM BAG: 0/6", "HUD shows BAG 0/6")
 	_check(is_equal_approx(main.player.sneak_speed, 162.0), "Soft Soles raises sneak speed to 162")
 	var drawer = main.get_containers_by_kind(LootContainer.Kind.DRAWER)[0]
 	_check(is_equal_approx(drawer.hold_time, 0.36), "Lockpick Rig shortens crack time to 60%")
@@ -232,7 +232,7 @@ func test_restart_keeps_run_state() -> void:
 	_check(main.run_state.banked_cash == 900, "R during a job keeps banked cash")
 	_check(main.run_state.has_upgrade(HeistConfig.UPGRADE_BIGGER_DUFFEL), "R during a job keeps upgrades")
 	_check(main.player.bag_cash == 0, "R during a job clears carried cash")
-	_check(main.player.bag_label() == "BAG 0/6", "kept Bigger Duffel still applies after restart")
+	_check(main.player.bag_label() == "GYM BAG: 0/6", "kept Bigger Duffel still applies after restart")
 	_check(not drawer.opened, "R during a job closes containers")
 
 

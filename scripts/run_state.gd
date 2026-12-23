@@ -15,6 +15,7 @@ var job_start_smoke: int = 0
 var job_start_emp: int = 0
 var run_seed: int = 0
 var job_seed_override: int = -1
+var bag_tier: int = HeistConfig.BAG_TIER_STANDARD
 
 
 func start_new_run() -> void:
@@ -30,6 +31,7 @@ func start_new_run() -> void:
 	job_start_emp = 0
 	run_seed = randi()
 	job_seed_override = -1
+	bag_tier = HeistConfig.BAG_TIER_STANDARD
 
 
 func job_seed(job_number: int) -> int:
@@ -89,6 +91,8 @@ func has_upgrade(upgrade_id: String) -> bool:
 func unowned_upgrades() -> Array[String]:
 	var left: Array[String] = []
 	for upgrade_id in HeistConfig.UPGRADE_IDS:
+		if upgrade_id == HeistConfig.UPGRADE_PRO_DUFFEL and not has_upgrade(HeistConfig.UPGRADE_BIGGER_DUFFEL):
+			continue
 		if not has_upgrade(upgrade_id):
 			left.append(upgrade_id)
 	return left
@@ -105,12 +109,15 @@ func buy_upgrade(upgrade_id: String) -> bool:
 		return false
 	if not HeistConfig.UPGRADE_DEFS.has(upgrade_id):
 		return false
+	if upgrade_id == HeistConfig.UPGRADE_PRO_DUFFEL and not has_upgrade(HeistConfig.UPGRADE_BIGGER_DUFFEL):
+		return false
 	var price: int = int(HeistConfig.UPGRADE_DEFS[upgrade_id]["price"])
 	if banked_cash < price:
 		return false
 	banked_cash -= price
 	owned_upgrades.append(upgrade_id)
 	upgrades_bought += 1
+	_sync_bag_tier()
 	return true
 
 
@@ -122,9 +129,30 @@ func spend_reroll() -> bool:
 
 
 func bag_capacity() -> int:
-	if has_upgrade(HeistConfig.UPGRADE_BIGGER_DUFFEL):
-		return HeistConfig.BAG_CAPACITY + HeistConfig.BAG_CAPACITY_BONUS
+	_sync_bag_tier()
+	if bag_tier >= HeistConfig.BAG_TIER_PRO:
+		return HeistConfig.BAG_SLOTS_PRO
+	if bag_tier >= HeistConfig.BAG_TIER_GYM:
+		return HeistConfig.BAG_SLOTS_GYM
 	return HeistConfig.BAG_CAPACITY
+
+
+func bag_tier_name() -> String:
+	_sync_bag_tier()
+	if bag_tier >= HeistConfig.BAG_TIER_PRO:
+		return "PRO DUFFEL"
+	if bag_tier >= HeistConfig.BAG_TIER_GYM:
+		return "GYM BAG"
+	return "STANDARD BAG"
+
+
+func _sync_bag_tier() -> void:
+	if has_upgrade(HeistConfig.UPGRADE_PRO_DUFFEL):
+		bag_tier = HeistConfig.BAG_TIER_PRO
+	elif has_upgrade(HeistConfig.UPGRADE_BIGGER_DUFFEL):
+		bag_tier = HeistConfig.BAG_TIER_GYM
+	else:
+		bag_tier = HeistConfig.BAG_TIER_STANDARD
 
 
 func countdown_start() -> float:

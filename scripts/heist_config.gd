@@ -210,9 +210,11 @@ const UPGRADE_LOCKPICK_RIG := "lockpick_rig"
 const UPGRADE_ADRENALINE := "adrenaline_rush"
 const UPGRADE_SIGNAL_JAMMER := "signal_jammer"
 const UPGRADE_BLUEPRINT_LENS := "blueprint_lens"
+const UPGRADE_PRO_DUFFEL := "pro_duffel"
 
 const UPGRADE_IDS: Array[String] = [
 	UPGRADE_BIGGER_DUFFEL,
+	UPGRADE_PRO_DUFFEL,
 	UPGRADE_SOFT_SOLES,
 	UPGRADE_LOCKPICK_RIG,
 	UPGRADE_ADRENALINE,
@@ -222,9 +224,14 @@ const UPGRADE_IDS: Array[String] = [
 
 const UPGRADE_DEFS := {
 	UPGRADE_BIGGER_DUFFEL: {
-		"name": "Bigger Duffel",
-		"desc": "Bag capacity +2 slots.",
-		"price": 800,
+		"name": "Gym Bag",
+		"desc": "Bag capacity 6 slots (+2)",
+		"price": 700,
+	},
+	UPGRADE_PRO_DUFFEL: {
+		"name": "Pro Duffel",
+		"desc": "Bag capacity 8 slots (+2)",
+		"price": 1100,
 	},
 	UPGRADE_SOFT_SOLES: {
 		"name": "Soft Soles",
@@ -254,6 +261,44 @@ const UPGRADE_DEFS := {
 }
 
 const BAG_CAPACITY_BONUS := 2
+const BAG_TIER_STANDARD := 1
+const BAG_TIER_GYM := 2
+const BAG_TIER_PRO := 3
+const BAG_SLOTS_GYM := 6
+const BAG_SLOTS_PRO := 8
+const GYM_BAG_PRICE := 700
+const PRO_DUFFEL_PRICE := 1100
+const OVERLOAD_SPEED_MULT := 0.65
+const GREED_BONUS_RATE := 0.20
+const DROP_PICKUP_RANGE := 40.0
+const SHORTCUT_RANGE := 40.0
+const OVERLOAD_TOAST_TIME := 2.0
+const LATCH_HOLD_TIME := 1.0
+const BREAKER_HOLD_TIME := 1.0
+const VENT_HOLD_TIME := 0.8
+const VENT_COOLDOWN := 1.0
+const LATCH_TOAST_TIME := 1.5
+const CAMERAS_OFF_TOAST_TIME := 2.0
+const LATCH_POS := Vector2(500.0, 592.0)
+const LATCH_SIZE := Vector2(56.0, 16.0)
+const BREAKER_POS := Vector2(100.0, 250.0)
+const VENT_A_POS := Vector2(160.0, 200.0)
+const VENT_B_POS := Vector2(560.0, 500.0)
+const COLOR_OVERLOAD := Color(0.95, 0.78, 0.18)
+const COLOR_LATCH_BAR := Color(0.95, 0.48, 0.12)
+const COLOR_BREAKER := Color(0.95, 0.84, 0.18)
+const COLOR_VENT := Color(0.38, 0.55, 0.72)
+const TOAST_SHORTCUT_LATCH := "SHORTCUT: Back-Alley Latch - go criminal, then hold E to open a fast way to the van!"
+const TOAST_SHORTCUT_BREAKER := "SABOTAGE: Camera Breaker Box - go criminal, then hold E to shut off every camera!"
+const TOAST_SHORTCUT_VENT := "SHORTCUT: Air Vents - go criminal, then hold E on a vent to slip to the other one!"
+const TOAST_OVERLOADED := "OVERLOADED! -35% SPEED"
+const TOAST_LATCH_OPEN := "LATCH OPEN!"
+const TOAST_CAMERAS_OFF := "CAMERAS DISABLED!"
+const BADGE_OVERLOADED := "OVERLOADED -35% SPD - [G] DROP"
+const PROMPT_GREED := "[HOLD E] GREED CARRY (OVERLOAD)"
+const PROMPT_OVERLOADED := "OVERLOADED - DROP WITH [G] FIRST"
+const PROMPT_PICKUP := "[E] PICK UP"
+const CONTROLS_DROP := " - G Drop Greed"
 const SOFT_SOLES_SPEED_MULT := 1.35
 const SOFT_SOLES_DETECT_RATE := 0.65
 const LOCKPICK_HOLD_MULT := 0.6
@@ -333,6 +378,10 @@ static func job_data(job_number: int) -> Dictionary:
 
 static func round_payout(base_cash: int, multiplier: float) -> int:
 	return int(round(float(base_cash) * multiplier / float(PAYOUT_ROUND_TO)) * PAYOUT_ROUND_TO)
+
+
+static func greed_bonus(payout: int) -> int:
+	return int(round(float(payout) * GREED_BONUS_RATE / float(PAYOUT_ROUND_TO)) * PAYOUT_ROUND_TO)
 
 
 static func patrols_for_job(job_number: int) -> Array:

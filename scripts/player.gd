@@ -19,6 +19,8 @@ var alarm_active: bool = false
 var masked: bool = false
 var mask_progress: float = 0.0
 var flash_left: float = 0.0
+var overloaded_item = null
+var bag_tier_name: String = "STANDARD BAG"
 
 
 func _ready() -> void:
@@ -47,6 +49,7 @@ func reset_player(spawn: Vector2 = HeistConfig.PLAYER_SPAWN) -> void:
 	masked = false
 	mask_progress = 0.0
 	flash_left = 0.0
+	overloaded_item = null
 	queue_redraw()
 
 
@@ -67,6 +70,7 @@ func apply_upgrades(run_state: RunState) -> void:
 	if run_state == null:
 		return
 	bag_capacity = run_state.bag_capacity()
+	bag_tier_name = run_state.bag_tier_name()
 	if run_state.has_upgrade(HeistConfig.UPGRADE_SOFT_SOLES):
 		sneak_speed = HeistConfig.SNEAK_SPEED * HeistConfig.SOFT_SOLES_SPEED_MULT
 		sneak_fill_rate = HeistConfig.SOFT_SOLES_DETECT_RATE
@@ -79,7 +83,18 @@ func is_sneaking() -> bool:
 
 
 func bag_label() -> String:
-	return "BAG %d/%d" % [bag_slots, bag_capacity]
+	return "%s: %d/%d" % [bag_tier_name, used_slots(), bag_capacity]
+
+
+func used_slots() -> int:
+	var used := bag_slots
+	if overloaded_item != null:
+		used += int(overloaded_item["slots"])
+	return used
+
+
+func is_overloaded() -> bool:
+	return overloaded_item != null
 
 
 func has_room_for(slots: int) -> bool:
@@ -89,6 +104,31 @@ func has_room_for(slots: int) -> bool:
 func add_loot(cash: int, slots: int) -> void:
 	bag_cash += cash
 	bag_slots += slots
+
+
+func take_greed_carry(item: Dictionary) -> void:
+	overloaded_item = item.duplicate()
+	bag_cash += int(item["cash"])
+	queue_redraw()
+
+
+func clear_overload() -> Dictionary:
+	var item: Dictionary = {}
+	if overloaded_item != null:
+		item = overloaded_item.duplicate()
+		bag_cash -= int(item["cash"])
+		overloaded_item = null
+	queue_redraw()
+	return item
+
+
+func current_speed() -> float:
+	var speed := sneak_speed if sneaking else walk_speed
+	if adrenaline and alarm_active:
+		speed *= HeistConfig.ADRENALINE_SPEED_MULT
+	if is_overloaded():
+		speed *= HeistConfig.OVERLOAD_SPEED_MULT
+	return speed
 
 
 func update_detection(delta: float, seen: bool) -> void:
@@ -115,10 +155,7 @@ func tick_move(delta: float, allow_move: bool) -> void:
 	if cracking:
 		velocity = Vector2.ZERO
 	else:
-		var speed := sneak_speed if sneaking else walk_speed
-		if adrenaline and alarm_active:
-			speed *= HeistConfig.ADRENALINE_SPEED_MULT
-		velocity = direction * speed
+		velocity = direction * current_speed()
 		if direction != Vector2.ZERO:
 			facing = direction.normalized()
 	move_and_slide()
@@ -150,6 +187,10 @@ func _draw() -> void:
 		draw_circle(Vector2.ZERO, HeistConfig.PLAYER_RADIUS, HeistConfig.COLOR_PLAYER_CASING_OUTLINE, false, 2.0)
 	var notch := facing.normalized() * (HeistConfig.PLAYER_RADIUS + 2.0)
 	draw_circle(notch, 3.5, Color(0.08, 0.35, 0.38) if masked else Color(0.28, 0.36, 0.46))
+	if is_overloaded():
+		var back := -facing.normalized() * 10.0
+		draw_rect(Rect2(back.x - 6.0, back.y - 6.0, 12.0, 12.0), HeistConfig.COLOR_OVERLOAD)
+		draw_rect(Rect2(back.x - 6.0, back.y - 6.0, 12.0, 12.0), Color(0.12, 0.08, 0.02), false, 1.5)
 
 	if mask_progress > 0.0:
 		var ratio := clampf(mask_progress / HeistConfig.MASK_HOLD_TIME, 0.0, 1.0)

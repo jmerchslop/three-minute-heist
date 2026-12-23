@@ -29,6 +29,9 @@ var banner_pill: ColorRect
 var trespass_pill: ColorRect
 var toast_pill: ColorRect
 var prompt_pill: ColorRect
+var overload_badge: Label
+var overload_pill: ColorRect
+var last_greed_bonus: int = 0
 
 
 func _ready() -> void:
@@ -42,7 +45,15 @@ func _ready() -> void:
 	job_label = _make_label(Vector2(16.0, 12.0), 18, Color(0.08, 0.12, 0.18))
 	phase_label = _make_label(Vector2(280.0, 12.0), 20, Color(0.08, 0.12, 0.18))
 	phase_label.visible = false
-	bag_label = _make_label(Vector2(1080.0, 12.0), 22, Color(0.08, 0.12, 0.18))
+	bag_label = _make_label(Vector2(980.0, 12.0), 18, Color(0.08, 0.12, 0.18))
+	bag_label.size = Vector2(284.0, 24.0)
+	bag_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	overload_pill = _make_pill(Vector2(900.0, 38.0), Vector2(360.0, 22.0), Color(0.18, 0.12, 0.02, 0.92))
+	overload_pill.visible = false
+	overload_badge = _make_label(Vector2(908.0, 39.0), 13, HeistConfig.COLOR_OVERLOAD)
+	overload_badge.size = Vector2(344.0, 20.0)
+	overload_badge.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	overload_badge.visible = false
 	countdown_label = _make_label(Vector2(560.0, 8.0), 36, Color(0.08, 0.12, 0.18))
 	countdown_label.size = Vector2(160.0, 44.0)
 	countdown_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -246,7 +257,8 @@ func show_escaped(take: int, time_left: float, alarm_started: bool) -> void:
 	show_escape_banner(take)
 
 
-func show_escape_banner(take: int) -> void:
+func show_escape_banner(take: int, greed_bonus: int = 0) -> void:
+	last_greed_bonus = greed_bonus
 	_set_alarm_visuals(false)
 	overlay.color = Color(0.02, 0.08, 0.04, 0.72)
 	banner_label.text = ""
@@ -254,7 +266,10 @@ func show_escape_banner(take: int) -> void:
 	message_label.text = ""
 	play_again_button.visible = false
 	gadgets_visible = false
-	result_label.text = "ESCAPED - TAKE: $%d" % take
+	if greed_bonus > 0:
+		result_label.text = "ESCAPED! +$%s (INCLUDES +$%s GREED BONUS)" % [_format_cash(take), _format_cash(greed_bonus)]
+	else:
+		result_label.text = "ESCAPED - TAKE: $%d" % take
 	phase_label.text = ""
 	bag_label.text = ""
 	job_label.text = ""
@@ -265,6 +280,7 @@ func show_escape_banner(take: int) -> void:
 	controls_label.visible = false
 	world_prompt.visible = false
 	prompt_pill.visible = false
+	set_overload_badge(false)
 	vignette_on = false
 	_redraw_gadgets()
 
@@ -295,6 +311,7 @@ func show_run_over(job_number: int, total: int, heists_cleared: int) -> void:
 	controls_label.visible = false
 	world_prompt.visible = false
 	prompt_pill.visible = false
+	set_overload_badge(false)
 	vignette_on = false
 	_redraw_gadgets()
 
@@ -324,6 +341,7 @@ func show_run_complete(total: int, upgrades_bought: int, upgrade_names: Array) -
 	controls_label.visible = false
 	world_prompt.visible = false
 	prompt_pill.visible = false
+	set_overload_badge(false)
 	vignette_on = false
 	_redraw_gadgets()
 
@@ -348,6 +366,7 @@ func hide_shop_hud() -> void:
 	prompt_pill.visible = false
 	toast_label.text = ""
 	toast_pill.visible = false
+	set_overload_badge(false)
 	vignette_on = false
 	_redraw_gadgets()
 
@@ -358,7 +377,23 @@ func set_toast(text: String) -> void:
 	toast_pill.visible = text != ""
 
 
-func set_world_prompt(text: String, screen_pos: Vector2) -> void:
+func set_overload_badge(show_badge: bool) -> void:
+	if overload_badge == null:
+		return
+	overload_badge.visible = show_badge
+	overload_pill.visible = show_badge
+	overload_badge.text = HeistConfig.BADGE_OVERLOADED if show_badge else ""
+
+
+func set_controls_drop(overloaded: bool, heist_live: bool) -> void:
+	if not heist_live:
+		return
+	controls_label.text = HeistConfig.CONTROLS_HEIST
+	if overloaded:
+		controls_label.text += HeistConfig.CONTROLS_DROP
+
+
+func set_world_prompt(text: String, screen_pos: Vector2, gold: bool = false) -> void:
 	if text == "":
 		world_prompt.visible = false
 		prompt_pill.visible = false
@@ -366,7 +401,8 @@ func set_world_prompt(text: String, screen_pos: Vector2) -> void:
 	world_prompt.visible = true
 	prompt_pill.visible = true
 	world_prompt.text = text
-	world_prompt.add_theme_color_override("font_color", Color(0.98, 0.90, 0.55))
+	var color := HeistConfig.COLOR_OVERLOAD if gold else Color(0.98, 0.90, 0.55)
+	world_prompt.add_theme_color_override("font_color", color)
 	var width := maxf(150.0, float(text.length()) * 8.2 + 16.0)
 	prompt_pill.position = screen_pos
 	prompt_pill.size = Vector2(width, 24.0)
@@ -390,6 +426,18 @@ func _style_phase_banner(mode: String) -> void:
 
 func set_controls_visible(visible: bool) -> void:
 	controls_label.visible = visible
+
+
+func _format_cash(amount: int) -> String:
+	var raw := str(amount)
+	var out := ""
+	var count := 0
+	for i in range(raw.length() - 1, -1, -1):
+		if count > 0 and count % 3 == 0:
+			out = "," + out
+		out = raw[i] + out
+		count += 1
+	return out
 
 
 func format_countdown(seconds: float) -> String:

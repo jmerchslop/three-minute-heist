@@ -60,6 +60,10 @@ static func corner_bank() -> Dictionary:
 			{"pos": Vector2(1208.0, 130.0), "dir": Vector2.LEFT, "slots": [3]},
 			{"pos": Vector2(72.0, 500.0), "dir": Vector2.RIGHT, "slots": [4]},
 		],
+		"shortcut": {
+			"kind": "latch",
+			"pos": HeistConfig.LATCH_POS,
+		},
 	}
 
 
@@ -164,6 +168,10 @@ static func art_gallery() -> Dictionary:
 			{"pos": Vector2(336.0, 240.0), "dir": Vector2.RIGHT, "slots": [3]},
 			{"pos": Vector2(944.0, 400.0), "dir": Vector2.LEFT, "slots": [4]},
 		],
+		"shortcut": {
+			"kind": "breaker",
+			"pos": HeistConfig.BREAKER_POS,
+		},
 	}
 
 
@@ -279,6 +287,11 @@ static func vault_hq() -> Dictionary:
 			{"pos": Vector2(516.0, 240.0), "dir": Vector2.RIGHT, "slots": [3]},
 			{"pos": Vector2(764.0, 340.0), "dir": Vector2.LEFT, "slots": [4]},
 		],
+		"shortcut": {
+			"kind": "vents",
+			"vent_a": HeistConfig.VENT_A_POS,
+			"vent_b": HeistConfig.VENT_B_POS,
+		},
 	}
 
 
@@ -291,6 +304,7 @@ static func _corner_bank_walls() -> Array[Rect2]:
 	var door := HeistConfig.DOOR_WIDTH
 	var rects: Array[Rect2] = []
 	_add_outer(rects)
+	_cut_latch_gap(rects)
 	_add_horizontal_with_doors(rects, 232.0, [240.0, 640.0, 1040.0], door, t, left, right)
 	_add_horizontal_with_doors(rects, 416.0, [240.0, 540.0, 740.0, 1040.0], door, t, left, right)
 	_add_vertical_with_doors(rects, 440.0, [140.0, 324.0], door, t, top, 416.0)
@@ -333,6 +347,19 @@ static func _vault_hq_walls() -> Array[Rect2]:
 	_add_vertical_with_doors(rects, 500.0, [300.0], door, t, 140.0, 440.0)
 	_add_vertical_with_doors(rects, 780.0, [300.0], door, t, 140.0, 440.0)
 	return rects
+
+
+static func _cut_latch_gap(rects: Array[Rect2]) -> void:
+	var t := HeistConfig.WALL_THICKNESS
+	var y := HeistConfig.BUILDING_BOTTOM - t
+	var south := Rect2(HeistConfig.BUILDING_LEFT, y, HeistConfig.VAN_CENTER.x - HeistConfig.VAN_ZONE_SIZE.x * 0.5 - HeistConfig.BUILDING_LEFT, t)
+	var index := rects.find(south)
+	if index >= 0:
+		rects.remove_at(index)
+	var gap_left := HeistConfig.LATCH_POS.x - HeistConfig.LATCH_SIZE.x * 0.5
+	var gap_right := HeistConfig.LATCH_POS.x + HeistConfig.LATCH_SIZE.x * 0.5
+	rects.append(Rect2(HeistConfig.BUILDING_LEFT, y, gap_left - HeistConfig.BUILDING_LEFT, t))
+	rects.append(Rect2(gap_right, y, south.end.x - gap_right, t))
 
 
 static func _add_outer(rects: Array[Rect2]) -> void:

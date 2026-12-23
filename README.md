@@ -16,8 +16,9 @@ godot --path .
 
 - WASD or Arrow keys: move
 - Shift (hold): sneak
-- E (hold): crack a nearby container
-- E in the van zone: escape
+- E (hold): crack a container, open a shortcut, or crawl a vent when criminal
+- E (tap): pick up dropped greed loot; in the van zone, escape
+- G (tap): drop the overloaded greed item
 - Space or M (hold): GO CRIMINAL
 - 1 or Q: Smoke Bomb
 - 2 or F: EMP Pulse
@@ -33,5 +34,7 @@ godot --headless --path . --script tests/h1_tests.gd
 godot --headless --path . --script tests/h2_tests.gd
 godot --headless --path . --script tests/h3_tests.gd
 godot --headless --path . --script tests/h4_tests.gd
+godot --headless --path . --script tests/h5_tests.gd
+godot --headless --path . --script tests/h6_tests.gd
 godot --headless --path . --quit-after 300
 ```
