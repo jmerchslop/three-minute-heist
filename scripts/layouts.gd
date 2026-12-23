@@ -45,6 +45,21 @@ static func corner_bank() -> Dictionary:
 				"watch": HeistConfig.HIGH_TIER_DUST_POS,
 			},
 		],
+		"base_patrols": HeistConfig.GUARD_PATROLS,
+		"slots": [
+			{"pos": Vector2(180.0, 130.0), "room": Rect2(56.0, 64.0, 368.0, 160.0), "watch": Vector2(180.0, 176.0), "dust": Vector2(180.0, 168.0), "cable": [Vector2(120.0, 300.0), Vector2(240.0, 300.0), Vector2(240.0, 200.0), Vector2(180.0, 200.0), Vector2(180.0, 130.0)]},
+			{"pos": Vector2(640.0, 120.0), "room": Rect2(456.0, 64.0, 368.0, 160.0), "watch": Vector2(640.0, 176.0), "dust": Vector2(640.0, 168.0), "cable": [Vector2(120.0, 300.0), Vector2(240.0, 300.0), Vector2(240.0, 268.0), Vector2(640.0, 268.0), Vector2(640.0, 120.0)]},
+			{"pos": Vector2(1040.0, 300.0), "room": Rect2(856.0, 248.0, 368.0, 160.0), "watch": Vector2(1040.0, 348.0), "dust": Vector2(1040.0, 348.0), "cable": [Vector2(120.0, 300.0), Vector2(1040.0, 300.0)]},
+			{"pos": Vector2(1040.0, 130.0), "room": Rect2(856.0, 64.0, 368.0, 160.0), "watch": Vector2(1040.0, 176.0), "dust": Vector2(1040.0, 168.0), "cable": [Vector2(120.0, 300.0), Vector2(1040.0, 300.0), Vector2(1040.0, 130.0)]},
+			{"pos": Vector2(200.0, 500.0), "room": Rect2(56.0, 432.0, 568.0, 152.0), "watch": Vector2(200.0, 460.0), "dust": Vector2(200.0, 460.0), "cable": [Vector2(120.0, 300.0), Vector2(120.0, 500.0), Vector2(200.0, 500.0)]},
+		],
+		"mounts": [
+			{"pos": Vector2(72.0, 130.0), "dir": Vector2.RIGHT, "slots": [0]},
+			{"pos": Vector2(472.0, 120.0), "dir": Vector2.RIGHT, "slots": [1]},
+			{"pos": Vector2(1208.0, 300.0), "dir": Vector2.LEFT, "slots": [2]},
+			{"pos": Vector2(1208.0, 130.0), "dir": Vector2.LEFT, "slots": [3]},
+			{"pos": Vector2(72.0, 500.0), "dir": Vector2.RIGHT, "slots": [4]},
+		],
 	}
 
 
@@ -109,6 +124,45 @@ static func art_gallery() -> Dictionary:
 		"cameras": [
 			{"pos": Vector2(72.0, 140.0), "dir": Vector2.RIGHT, "watch": main_safe},
 			{"pos": Vector2(1208.0, 140.0), "dir": Vector2.LEFT, "watch": high_watch},
+		],
+		"base_patrols": [
+			[
+				{"pos": Vector2(420.0, 220.0), "pause": 0.6, "watch": false},
+				{"pos": Vector2(860.0, 220.0), "pause": 0.6, "watch": false},
+				{"pos": Vector2(860.0, 420.0), "pause": 0.6, "watch": false},
+				{"pos": Vector2(420.0, 420.0), "pause": 0.6, "watch": false},
+			],
+			[
+				{"pos": Vector2(1040.0, 180.0), "pause": 0.6, "watch": false},
+				{"pos": Vector2(1180.0, 180.0), "pause": 0.6, "watch": false},
+				{"pos": Vector2(1040.0, 300.0), "pause": 0.6, "watch": false},
+			],
+			[
+				{"pos": Vector2(100.0, 300.0), "pause": 0.6, "watch": false},
+				{"pos": Vector2(240.0, 300.0), "pause": 0.6, "watch": false},
+				{"pos": Vector2(240.0, 470.0), "pause": 0.6, "watch": false},
+				{"pos": Vector2(100.0, 470.0), "pause": 0.6, "watch": false},
+			],
+			[
+				{"pos": Vector2(500.0, 500.0), "pause": 0.6, "watch": false},
+				{"pos": Vector2(780.0, 500.0), "pause": 0.6, "watch": false},
+				{"pos": Vector2(780.0, 300.0), "pause": 0.6, "watch": false},
+				{"pos": Vector2(500.0, 300.0), "pause": 0.6, "watch": false},
+			],
+		],
+		"slots": [
+			{"pos": Vector2(170.0, 140.0), "room": Rect2(56.0, 64.0, 248.0, 148.0), "watch": Vector2(170.0, 186.0), "dust": Vector2(170.0, 178.0), "cable": [Vector2(360.0, 140.0), Vector2(300.0, 140.0), Vector2(170.0, 140.0)]},
+			{"pos": Vector2(1110.0, 140.0), "room": Rect2(976.0, 64.0, 248.0, 148.0), "watch": Vector2(1110.0, 196.0), "dust": Vector2(1110.0, 178.0), "cable": [Vector2(360.0, 140.0), Vector2(960.0, 140.0), Vector2(1110.0, 140.0)]},
+			{"pos": Vector2(1110.0, 300.0), "room": Rect2(976.0, 236.0, 248.0, 136.0), "watch": Vector2(1110.0, 348.0), "dust": Vector2(1110.0, 348.0), "cable": [Vector2(360.0, 140.0), Vector2(360.0, 300.0), Vector2(960.0, 300.0), Vector2(1110.0, 300.0)]},
+			{"pos": Vector2(500.0, 240.0), "room": Rect2(336.0, 64.0, 608.0, 448.0), "watch": Vector2(500.0, 286.0), "dust": Vector2(500.0, 278.0), "cable": [Vector2(360.0, 140.0), Vector2(360.0, 240.0), Vector2(500.0, 240.0)]},
+			{"pos": Vector2(780.0, 400.0), "room": Rect2(336.0, 64.0, 608.0, 448.0), "watch": Vector2(780.0, 446.0), "dust": Vector2(780.0, 438.0), "cable": [Vector2(360.0, 140.0), Vector2(360.0, 400.0), Vector2(780.0, 400.0)]},
+		],
+		"mounts": [
+			{"pos": Vector2(72.0, 140.0), "dir": Vector2.RIGHT, "slots": [0]},
+			{"pos": Vector2(1208.0, 140.0), "dir": Vector2.LEFT, "slots": [1]},
+			{"pos": Vector2(1208.0, 300.0), "dir": Vector2.LEFT, "slots": [2]},
+			{"pos": Vector2(336.0, 240.0), "dir": Vector2.RIGHT, "slots": [3]},
+			{"pos": Vector2(944.0, 400.0), "dir": Vector2.LEFT, "slots": [4]},
 		],
 	}
 
@@ -177,6 +231,53 @@ static func vault_hq() -> Dictionary:
 			{"pos": Vector2(72.0, 150.0), "dir": Vector2.RIGHT, "watch": main_safe},
 			{"pos": Vector2(1208.0, 150.0), "dir": Vector2.LEFT, "watch": high_watch},
 			{"pos": Vector2(1208.0, 360.0), "dir": Vector2.LEFT, "watch": high_dust},
+		],
+		"vault_wings": [
+			Rect2(56.0, 64.0, 288.0, 448.0),
+			Rect2(936.0, 64.0, 288.0, 448.0),
+		],
+		"base_patrols": [
+			[
+				{"pos": Vector2(120.0, 200.0), "pause": 0.6, "watch": false},
+				{"pos": Vector2(280.0, 200.0), "pause": 0.6, "watch": false},
+				{"pos": Vector2(280.0, 400.0), "pause": 0.6, "watch": false},
+				{"pos": Vector2(120.0, 400.0), "pause": 0.6, "watch": false},
+			],
+			[
+				{"pos": Vector2(1020.0, 180.0), "pause": 0.6, "watch": false},
+				{"pos": Vector2(1180.0, 180.0), "pause": 0.6, "watch": false},
+				{"pos": Vector2(1100.0, 360.0), "pause": 0.6, "watch": false},
+			],
+			[
+				{"pos": Vector2(500.0, 220.0), "pause": 0.6, "watch": false},
+				{"pos": Vector2(780.0, 220.0), "pause": 0.6, "watch": false},
+				{"pos": Vector2(780.0, 380.0), "pause": 0.6, "watch": false},
+				{"pos": Vector2(500.0, 380.0), "pause": 0.6, "watch": false},
+			],
+			[
+				{"pos": Vector2(420.0, 500.0), "pause": 0.6, "watch": false},
+				{"pos": Vector2(860.0, 500.0), "pause": 0.6, "watch": false},
+				{"pos": Vector2(640.0, 460.0), "pause": 0.6, "watch": false},
+			],
+			[
+				{"pos": Vector2(1020.0, 470.0), "pause": 0.6, "watch": false},
+				{"pos": Vector2(1180.0, 470.0), "pause": 0.6, "watch": false},
+				{"pos": Vector2(1100.0, 300.0), "pause": 0.6, "watch": false},
+			],
+		],
+		"slots": [
+			{"pos": Vector2(180.0, 150.0), "room": Rect2(56.0, 64.0, 288.0, 200.0), "watch": Vector2(180.0, 196.0), "dust": Vector2(180.0, 188.0), "cable": [Vector2(300.0, 150.0), Vector2(180.0, 150.0)]},
+			{"pos": Vector2(1100.0, 150.0), "room": Rect2(936.0, 64.0, 288.0, 200.0), "watch": Vector2(1100.0, 206.0), "dust": Vector2(1100.0, 188.0), "cable": [Vector2(300.0, 150.0), Vector2(300.0, 100.0), Vector2(920.0, 100.0), Vector2(1100.0, 100.0), Vector2(1100.0, 150.0)]},
+			{"pos": Vector2(1100.0, 360.0), "room": Rect2(936.0, 296.0, 288.0, 216.0), "watch": Vector2(1100.0, 408.0), "dust": Vector2(1100.0, 408.0), "cable": [Vector2(300.0, 150.0), Vector2(300.0, 360.0), Vector2(920.0, 360.0), Vector2(1100.0, 360.0)]},
+			{"pos": Vector2(560.0, 240.0), "room": Rect2(516.0, 156.0, 248.0, 268.0), "watch": Vector2(560.0, 286.0), "dust": Vector2(560.0, 278.0), "cable": [Vector2(300.0, 150.0), Vector2(360.0, 150.0), Vector2(360.0, 240.0), Vector2(560.0, 240.0)]},
+			{"pos": Vector2(720.0, 340.0), "room": Rect2(516.0, 156.0, 248.0, 268.0), "watch": Vector2(720.0, 386.0), "dust": Vector2(720.0, 378.0), "cable": [Vector2(300.0, 150.0), Vector2(360.0, 150.0), Vector2(360.0, 340.0), Vector2(720.0, 340.0)]},
+		],
+		"mounts": [
+			{"pos": Vector2(72.0, 150.0), "dir": Vector2.RIGHT, "slots": [0]},
+			{"pos": Vector2(1208.0, 150.0), "dir": Vector2.LEFT, "slots": [1]},
+			{"pos": Vector2(1208.0, 360.0), "dir": Vector2.LEFT, "slots": [2]},
+			{"pos": Vector2(516.0, 240.0), "dir": Vector2.RIGHT, "slots": [3]},
+			{"pos": Vector2(764.0, 340.0), "dir": Vector2.LEFT, "slots": [4]},
 		],
 	}
 

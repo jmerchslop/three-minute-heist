@@ -13,6 +13,9 @@ var alarm_mode: bool = false
 var detecting: bool = false
 var frozen: bool = false
 var calm_cone: bool = false
+var scouted: bool = false
+var show_cone: bool = true
+var muted: bool = false
 
 
 func setup(pos: Vector2, p_center_dir: Vector2, p_watch_pos: Vector2) -> void:
@@ -29,6 +32,9 @@ func reset_camera() -> void:
 	disabled_left = 0.0
 	alarm_mode = false
 	detecting = false
+	scouted = false
+	show_cone = true
+	muted = false
 	_update_facing()
 	queue_redraw()
 
@@ -100,11 +106,14 @@ func _update_facing() -> void:
 
 
 func _draw() -> void:
-	if not is_disabled():
+	if show_cone and not is_disabled():
 		_draw_cone()
-	draw_rect(Rect2(-8.0, -6.0, 16.0, 12.0), Color(0.22, 0.24, 0.28))
+	var body := Color(0.22, 0.24, 0.28, HeistConfig.SCOUTED_OPACITY if muted else 1.0)
+	draw_rect(Rect2(-8.0, -6.0, 16.0, 12.0), body)
 	draw_rect(Rect2(-8.0, -6.0, 16.0, 12.0), Color(0.08, 0.09, 0.11), false, 1.5)
 	var lens_color := Color(0.45, 0.47, 0.50) if is_disabled() else Color(0.25, 0.85, 0.95)
+	if muted:
+		lens_color.a = HeistConfig.SCOUTED_OPACITY
 	draw_circle(facing.normalized() * 8.0, 3.5, lens_color)
 
 

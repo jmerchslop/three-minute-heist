@@ -44,6 +44,9 @@ var toast_queue: Array[String] = []
 var toast_left: float = 0.0
 var cash_pops: Array = []
 var fx_overlay: Node2D
+var fog: CanvasLayer
+var scouted: Dictionary = {}
+var memory_layer: Node2D
 
 
 func _ready() -> void:
@@ -59,6 +62,18 @@ func _ready() -> void:
 	fx_overlay.z_as_relative = false
 	add_child(fx_overlay)
 	fx_overlay.draw.connect(_draw_fx)
+	fog = CanvasLayer.new()
+	fog.set_script(load("res://scripts/fog_of_war.gd"))
+	fog.name = "Fog"
+	add_child(fog)
+	memory_layer = Node2D.new()
+	memory_layer.name = "ScoutMemory"
+	memory_layer.z_index = 35
+	memory_layer.z_as_relative = false
+	add_child(memory_layer)
+	memory_layer.draw.connect(_draw_memory)
+	player.z_index = 50
+	player.z_as_relative = false
 	start_new_run()
 	boot_ok = true
 
@@ -116,6 +131,7 @@ func simulate(delta: float) -> void:
 	_tick_toasts(delta)
 
 	_update_calm_cones()
+	_update_fog()
 	_update_detection(delta)
 	_update_timers(delta)
 	_try_casing_prompts()
@@ -131,6 +147,11 @@ func start_new_run() -> void:
 	run_state.start_new_run()
 	van_shop.close_shop()
 	_load_job(1, true, false)
+
+
+func start_job_with_seed(seed: int) -> void:
+	run_state.job_seed_override = seed
+	_load_job(run_state.job_number, true, true)
 
 
 func reset_heist() -> void:
@@ -415,8 +436,9 @@ func _load_job(job_number: int, rebuild_actors: bool, restore_charges: bool) -> 
 	cash_pops.clear()
 	set_paused(false)
 	_clear_effects()
-	current_layout = Layouts.for_job(job_number)
+	current_layout = JobShuffle.apply(Layouts.for_job(job_number), job_number, run_state.job_seed(job_number))
 	map.load_layout(current_layout)
+	scouted.clear()
 	if rebuild_actors or containers.is_empty():
 		_rebuild_containers()
 	else:
@@ -666,9 +688,9 @@ func _check_countdown_bust() -> void:
 func _check_clues() -> void:
 	if phase != Phase.CASING and phase != Phase.MASKED_UP:
 		return
-	if _near_cable():
+	if _near_cable() and _cable_in_sight():
 		_queue_clue("cable", _cable_toast())
-	if player.global_position.distance_to(current_layout["gold_dust"]) <= HeistConfig.CLUE_DUST_RANGE:
+	if player.global_position.distance_to(current_layout["gold_dust"]) <= HeistConfig.CLUE_DUST_RANGE and is_in_player_sight(current_layout["gold_dust"]):
 		_queue_clue("dust", "CLUE: Gold dust & drag marks - high-value safe!")
 	_check_watch_clue()
 	_check_camera_clue()
@@ -720,6 +742,8 @@ func _check_watch_clue() -> void:
 		return
 	if player.global_position.distance_to(guard.global_position) > HeistConfig.CLUE_WATCH_RANGE:
 		return
+	if not is_in_player_sight(guard.global_position):
+		return
 	if not Vision.has_line_of_sight(player, guard.global_position):
 		return
 	_queue_clue("watch", "CLUE: Guard babysitting a safe - high-value loot!")
@@ -727,6 +751,9 @@ func _check_watch_clue() -> void:
 
 func _check_camera_clue() -> void:
 	for camera in cameras:
+		var seen := is_in_player_sight(camera.global_position) or is_in_player_sight(camera.watch_pos)
+		if not seen:
+			continue
 		if player.global_position.distance_to(camera.watch_pos) <= HeistConfig.CLUE_CAMERA_RANGE:
 			_queue_clue("camera", "CLUE: Camera coverage - guards high-value loot, never decoys!")
 			return
@@ -898,6 +925,84 @@ func _on_shop_buy_emp() -> void:
 func _redraw_fx() -> void:
 	if fx_overlay:
 		fx_overlay.queue_redraw()
+
+
+func is_in_player_sight(point: Vector2) -> bool:
+	if fog == null or player == null:
+		return true
+	return fog.is_in_sight(point, player.global_position)
+
+
+func _cable_in_sight() -> bool:
+	var path: Array = current_layout.get("cable", [])
+	for point in path:
+		if is_in_player_sight(point):
+			return true
+	return false
+
+
+func _update_fog() -> void:
+	if fog == null:
+		return
+	fog.rebuild(player, map.get_wall_rects())
+	_scout_clues()
+	_apply_live_visibility()
+	if memory_layer:
+		memory_layer.queue_redraw()
+	map.queue_redraw()
+
+
+func _scout_clues() -> void:
+	if _cable_in_sight():
+		scouted["cable"] = true
+	if is_in_player_sight(current_layout.get("junction", Vector2.ZERO)):
+		scouted["junction"] = true
+	if is_in_player_sight(current_layout.get("gold_dust", Vector2.ZERO)):
+		scouted["dust"] = true
+	for camera in cameras:
+		if is_in_player_sight(camera.global_position):
+			scouted["cam_%d" % camera.get_instance_id()] = true
+			camera.scouted = true
+
+
+func _apply_live_visibility() -> void:
+	for guard in guards:
+		guard.visible = is_in_player_sight(guard.global_position)
+	for camera in cameras:
+		var live := is_in_player_sight(camera.global_position)
+		camera.visible = live or camera.scouted
+		camera.show_cone = live
+		camera.muted = camera.scouted and not live
+		camera.queue_redraw()
+	for cloud in smoke_clouds:
+		if cloud != null and is_instance_valid(cloud):
+			cloud.visible = is_in_player_sight(cloud.global_position)
+
+
+func _draw_memory() -> void:
+	if current_layout.is_empty():
+		return
+	var fade := HeistConfig.SCOUTED_OPACITY
+	if scouted.get("cable", false) and not _cable_in_sight():
+		var path: Array = current_layout.get("cable", [])
+		var cable := HeistConfig.COLOR_CABLE
+		cable.a = fade
+		for i in range(path.size() - 1):
+			memory_layer.draw_line(path[i], path[i + 1], cable, 4.0)
+	if scouted.get("dust", false) and not is_in_player_sight(current_layout.get("gold_dust", Vector2.ZERO)):
+		var dust: Vector2 = current_layout["gold_dust"]
+		var gold := HeistConfig.COLOR_GOLD
+		gold.a = fade
+		memory_layer.draw_circle(dust, 3.0, gold)
+	if scouted.get("junction", false) and not is_in_player_sight(current_layout.get("junction", Vector2.ZERO)):
+		var junction: Vector2 = current_layout["junction"]
+		memory_layer.draw_rect(Rect2(junction.x - 8.0, junction.y - 8.0, 16.0, 16.0), Color(0.45, 0.5, 0.58, fade))
+	if map.lens_active:
+		var pulse := 0.28 + 0.22 * absf(sin(map.lens_time * 2.2))
+		var color := HeistConfig.COLOR_LENS_RING
+		color.a = pulse
+		for target in map.lens_targets():
+			memory_layer.draw_arc(target, HeistConfig.LENS_RING_RADIUS, 0.0, TAU, 36, color, 2.0)
 
 
 func _draw_fx() -> void:

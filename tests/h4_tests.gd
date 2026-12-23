@@ -200,7 +200,8 @@ func test_banners_prompts_and_toasts() -> void:
 	_check(main.phase_banner_text().contains("GET TO THE VAN!"), "alarm banner tells the player to reach the van")
 
 	main.reset_heist()
-	main.player.global_position = HeistConfig.CABLE_PATH[0]
+	main.player.global_position = main.current_layout["cable"][0]
+	main._update_fog()
 	main.simulate(1.0 / 60.0)
 	_check(main.current_toast_text().contains("Yellow cable leads to the Main Wired Safe"), "cable toast shows once")
 	_check(main.current_toast_text().contains("$2,500"), "cable toast uses Job 1 payout")
@@ -208,7 +209,8 @@ func test_banners_prompts_and_toasts() -> void:
 	main.simulate(1.0 / 60.0)
 	_check(main.current_toast_text() == first_toast, "cable toast does not repeat")
 
-	main.player.global_position = HeistConfig.GOLD_DUST_POS
+	main.player.global_position = main.current_layout["gold_dust"]
+	main._update_fog()
 	main.toast_left = 0.0
 	main._show_next_toast()
 	main.simulate(1.0 / 60.0)
@@ -234,6 +236,7 @@ func load_main() -> void:
 	await process_frame
 	await physics_frame
 	main.set_physics_process(false)
+	main.start_job_with_seed(70)
 	_freeze_all()
 
 

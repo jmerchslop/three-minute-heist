@@ -44,7 +44,7 @@ func test_layout_counts_clues_and_cameras() -> void:
 	await load_main()
 	for job_number in [1, 2, 3]:
 		_load_job(job_number)
-		var layout: Dictionary = Layouts.for_job(job_number)
+		var layout: Dictionary = main.current_layout
 		var job: Dictionary = HeistConfig.job_data(job_number)
 		_check(main.guards.size() == int(job["guards"]), "Job %d has the right guard count" % job_number)
 		_check(main.cameras.size() == int(job["cameras"]), "Job %d has the right camera count" % job_number)
@@ -262,6 +262,7 @@ func load_main() -> void:
 	await process_frame
 	await physics_frame
 	main.set_physics_process(false)
+	main.start_job_with_seed(70)
 	_freeze_all()
 
 

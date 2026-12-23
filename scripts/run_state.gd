@@ -13,6 +13,8 @@ var smoke_charges: int = 0
 var emp_charges: int = 0
 var job_start_smoke: int = 0
 var job_start_emp: int = 0
+var run_seed: int = 0
+var job_seed_override: int = -1
 
 
 func start_new_run() -> void:
@@ -26,6 +28,14 @@ func start_new_run() -> void:
 	emp_charges = 0
 	job_start_smoke = 0
 	job_start_emp = 0
+	run_seed = randi()
+	job_seed_override = -1
+
+
+func job_seed(job_number: int) -> int:
+	if job_seed_override >= 0:
+		return job_seed_override
+	return int(run_seed) * 1009 + job_number * 9176 + 17
 
 
 func snapshot_job_charges() -> void:

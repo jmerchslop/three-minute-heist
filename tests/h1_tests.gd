@@ -300,6 +300,7 @@ func load_main() -> void:
 	await process_frame
 	await physics_frame
 	main.set_physics_process(false)
+	main.start_job_with_seed(70)
 	_freeze_guards()
 
 

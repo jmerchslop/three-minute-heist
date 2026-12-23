@@ -91,7 +91,7 @@ func _draw() -> void:
 	_draw_cable_trail()
 	_draw_gold_dust()
 	_draw_junction_box()
-	_draw_lens_rings()
+	# Lens rings are drawn above the fog by Main.
 
 	for rect in wall_rects:
 		if rect.position.x < 0.0 or rect.position.y < 0.0:
@@ -99,7 +99,7 @@ func _draw() -> void:
 		if rect.end.x > HeistConfig.VIEW_WIDTH or rect.end.y > HeistConfig.VIEW_HEIGHT:
 			continue
 		draw_rect(rect, HeistConfig.COLOR_WALL)
-		draw_rect(rect, HeistConfig.COLOR_WALL_OUTLINE, false, 3.0)
+		draw_rect(rect, HeistConfig.COLOR_BLUEPRINT_WALL, false, 2.0)
 
 
 func restricted_zones() -> Array:

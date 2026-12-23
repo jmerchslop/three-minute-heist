@@ -314,6 +314,15 @@ const BANNER_MASKED := "CRIMINAL - CRACK SAFES - AVOID CONES"
 const CONTROLS_CASING := "WASD Move - Shift Sneak - Hold SPACE Go Criminal"
 const CONTROLS_HEIST := "WASD Move - Shift Sneak - Hold E Crack - 1 Smoke - 2 EMP - E Van"
 
+# Blueprint fog of war
+const VISION_RADIUS := 270.0
+const VISION_RAY_STEP_DEG := 3.0
+const FOG_EDGE_FADE := 12.0
+const SCOUTED_OPACITY := 0.6
+const COLOR_FOG := Color(0.05, 0.10, 0.20, 0.62)
+const COLOR_BLUEPRINT_WALL := Color(0.55, 0.70, 0.90)
+const COLOR_BLUEPRINT_OUTLINE := Color(0.62, 0.70, 0.80)
+
 
 static func job_data(job_number: int) -> Dictionary:
 	var index := clampi(job_number, 1, JOB_COUNT)
