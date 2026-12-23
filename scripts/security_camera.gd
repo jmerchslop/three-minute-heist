@@ -12,6 +12,7 @@ var disabled_left: float = 0.0
 var alarm_mode: bool = false
 var detecting: bool = false
 var frozen: bool = false
+var calm_cone: bool = false
 
 
 func setup(pos: Vector2, p_center_dir: Vector2, p_watch_pos: Vector2) -> void:
@@ -122,12 +123,22 @@ func _draw_cone() -> void:
 	draw_colored_polygon(points, _cone_color())
 
 
+func set_calm_cone(value: bool) -> void:
+	if calm_cone == value:
+		return
+	calm_cone = value
+	queue_redraw()
+
+
 func _cone_color() -> Color:
+	var color := HeistConfig.COLOR_CAMERA_CONE
 	if alarm_mode:
-		return HeistConfig.COLOR_CAMERA_ALARM
-	if detecting:
-		return HeistConfig.COLOR_CAMERA_DETECT
-	return HeistConfig.COLOR_CAMERA_CONE
+		color = HeistConfig.COLOR_CAMERA_ALARM
+	elif detecting:
+		color = HeistConfig.COLOR_CAMERA_DETECT
+	if calm_cone:
+		color.a *= HeistConfig.CONE_CALM_ALPHA
+	return color
 
 
 func _ray_length(local_tip: Vector2) -> float:

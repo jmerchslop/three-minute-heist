@@ -291,6 +291,29 @@ const EMP_EXPAND_TIME := 0.3
 const EMP_DISABLE_TIME := 8.0
 const EMP_COUNTDOWN_PAUSE := 10.0
 
+# Casing and Go Criminal
+const MASK_HOLD_TIME := 0.8
+const GO_CRIMINAL_BANNER_TIME := 1.0
+const GO_CRIMINAL_FLASH_TIME := 0.2
+const CASING_PROMPT_TIME := 1.5
+const CLUE_TOAST_TIME := 3.0
+const CLUE_CABLE_RANGE := 80.0
+const CLUE_DUST_RANGE := 80.0
+const CLUE_CAMERA_RANGE := 80.0
+const CLUE_WATCH_RANGE := 220.0
+const CASH_POPUP_RISE := 40.0
+const CASH_POPUP_TIME := 1.0
+const CONE_CALM_ALPHA := 0.5
+const COLOR_PLAYER_CASING := Color(0.42, 0.52, 0.64)
+const COLOR_PLAYER_CASING_OUTLINE := Color(0.82, 0.88, 0.94)
+const COLOR_RESTRICTED_FILL := Color(0.75, 0.12, 0.12, 0.16)
+const COLOR_RESTRICTED_HATCH := Color(0.70, 0.10, 0.10, 0.28)
+const COLOR_RESTRICTED_EDGE := Color(0.85, 0.12, 0.12, 0.9)
+const BANNER_CASING := "CASING - SCOUT CLUES - HOLD [SPACE] TO GO CRIMINAL"
+const BANNER_MASKED := "CRIMINAL - CRACK SAFES - AVOID CONES"
+const CONTROLS_CASING := "WASD Move - Shift Sneak - Hold SPACE Go Criminal"
+const CONTROLS_HEIST := "WASD Move - Shift Sneak - Hold E Crack - 1 Smoke - 2 EMP - E Van"
+
 
 static func job_data(job_number: int) -> Dictionary:
 	var index := clampi(job_number, 1, JOB_COUNT)

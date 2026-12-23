@@ -18,6 +18,13 @@ var pulse_time: float = 0.0
 var smoke_charges: int = 0
 var emp_charges: int = 0
 var gadgets_visible: bool = true
+var phase_banner: Label
+var trespass_label: Label
+var toast_label: Label
+var controls_label: Label
+var world_prompt: Label
+var toast_text: String = ""
+var vignette_on: bool = false
 
 
 func _ready() -> void:
@@ -44,7 +51,21 @@ func _ready() -> void:
 	result_label.size = Vector2(800.0, 280.0)
 	result_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	hint_label = _make_label(Vector2(280.0, 688.0), 14, Color(0.12, 0.16, 0.22))
-	hint_label.text = "WASD move   Shift sneak   E crack   1/Q smoke   2/F EMP   R restart   Esc pause"
+	hint_label.visible = false
+	phase_banner = _make_label(Vector2(300.0, 8.0), 16, Color(0.92, 0.94, 0.96))
+	phase_banner.size = Vector2(680.0, 28.0)
+	phase_banner.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	trespass_label = _make_label(Vector2(300.0, 36.0), 14, Color(0.85, 0.12, 0.12))
+	trespass_label.size = Vector2(680.0, 20.0)
+	trespass_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	toast_label = _make_label(Vector2(240.0, 640.0), 16, Color(0.95, 0.82, 0.28))
+	toast_label.size = Vector2(800.0, 28.0)
+	toast_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	controls_label = _make_label(Vector2(700.0, 688.0), 13, Color(0.12, 0.16, 0.22))
+	controls_label.size = Vector2(560.0, 22.0)
+	controls_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	world_prompt = _make_label(Vector2(0.0, 0.0), 14, Color(0.08, 0.10, 0.14))
+	world_prompt.visible = false
 	play_again_button = Button.new()
 	play_again_button.position = Vector2(540.0, 560.0)
 	play_again_button.size = Vector2(200.0, 44.0)
@@ -85,6 +106,8 @@ func tick_hud(delta: float) -> void:
 		_lights.queue_redraw()
 	if _gadgets:
 		_gadgets.queue_redraw()
+	if _lights:
+		_lights.queue_redraw()
 
 
 func set_job_text(text: String) -> void:
@@ -99,18 +122,46 @@ func set_gadget_charges(smoke: int, emp: int) -> void:
 
 
 func show_prep(bag_text: String) -> void:
+	show_casing(bag_text, false)
+
+
+func show_casing(bag_text: String, trespassing: bool) -> void:
 	_set_alarm_visuals(false)
+	vignette_on = false
 	overlay.color = Color(0.7, 0.05, 0.05, 0.0)
 	play_again_button.visible = false
 	gadgets_visible = true
-	phase_label.text = "PREP - FIND THE LOOT"
-	phase_label.add_theme_color_override("font_color", Color(0.08, 0.12, 0.18))
+	phase_label.text = HeistConfig.BANNER_CASING
+	phase_banner.text = HeistConfig.BANNER_CASING
+	phase_banner.add_theme_color_override("font_color", Color(0.18, 0.24, 0.32))
+	trespass_label.text = "TRESPASSING - GUARDS WILL SPOT YOU" if trespassing else ""
 	bag_label.text = bag_text
 	bag_label.add_theme_color_override("font_color", Color(0.08, 0.12, 0.18))
 	countdown_label.text = ""
 	banner_label.text = ""
 	result_label.text = ""
-	hint_label.add_theme_color_override("font_color", Color(0.12, 0.16, 0.22))
+	controls_label.text = HeistConfig.CONTROLS_CASING
+	controls_label.visible = true
+	_redraw_gadgets()
+
+
+func show_masked(bag_text: String, going_banner: bool) -> void:
+	_set_alarm_visuals(false)
+	vignette_on = false
+	overlay.color = Color(0.7, 0.05, 0.05, 0.0)
+	play_again_button.visible = false
+	gadgets_visible = true
+	phase_label.text = HeistConfig.BANNER_MASKED
+	phase_banner.text = HeistConfig.BANNER_MASKED
+	phase_banner.add_theme_color_override("font_color", Color(0.55, 0.38, 0.08))
+	trespass_label.text = ""
+	bag_label.text = bag_text
+	countdown_label.text = ""
+	banner_label.text = "GO CRIMINAL!" if going_banner else ""
+	banner_label.add_theme_color_override("font_color", Color(0.15, 0.55, 0.62))
+	result_label.text = ""
+	controls_label.text = HeistConfig.CONTROLS_HEIST
+	controls_label.visible = true
 	_redraw_gadgets()
 
 
@@ -119,8 +170,19 @@ func show_alarm(bag_text: String, countdown: float, banner_left: float, countdow
 	overlay.color = Color(0.7, 0.05, 0.05, 0.16)
 	play_again_button.visible = false
 	gadgets_visible = true
-	phase_label.text = "ALARM - GET TO THE VAN"
+	vignette_on = true
+	var alarm_text := "ALARM! %s - GET TO THE VAN!" % format_countdown(countdown)
+	if countdown_paused:
+		alarm_text += " PAUSED"
+	phase_label.text = alarm_text
+	phase_banner.text = alarm_text
+	var pulse_speed := 10.0 if countdown <= HeistConfig.COUNTDOWN_RED_AT else 4.0
+	var banner_pulse := 0.7 + 0.3 * absf(sin(pulse_time * pulse_speed))
+	phase_banner.add_theme_color_override("font_color", Color(0.85, 0.08, 0.08, banner_pulse))
 	phase_label.add_theme_color_override("font_color", Color(0.35, 0.05, 0.05))
+	trespass_label.text = ""
+	controls_label.text = HeistConfig.CONTROLS_HEIST
+	controls_label.visible = true
 	bag_label.text = bag_text
 	bag_label.add_theme_color_override("font_color", Color(0.35, 0.05, 0.05))
 	if countdown_paused:
@@ -137,7 +199,11 @@ func show_alarm(bag_text: String, countdown: float, banner_left: float, countdow
 		else:
 			countdown_label.add_theme_color_override("font_color", Color(0.35, 0.05, 0.05))
 			countdown_label.add_theme_font_size_override("font_size", 36)
-	banner_label.text = "ALARM!" if banner_left > 0.0 else ""
+	if banner_left > 0.0:
+		banner_label.text = "ALARM!"
+		banner_label.add_theme_color_override("font_color", Color(0.85, 0.08, 0.08))
+	elif banner_label.text == "ALARM!":
+		banner_label.text = ""
 	result_label.text = ""
 	_redraw_gadgets()
 
@@ -162,6 +228,11 @@ func show_escape_banner(take: int) -> void:
 	phase_label.text = ""
 	bag_label.text = ""
 	job_label.text = ""
+	phase_banner.text = ""
+	trespass_label.text = ""
+	controls_label.visible = false
+	world_prompt.visible = false
+	vignette_on = false
 	_redraw_gadgets()
 
 
@@ -184,6 +255,11 @@ func show_run_over(job_number: int, total: int, heists_cleared: int) -> void:
 	phase_label.text = ""
 	bag_label.text = ""
 	job_label.text = ""
+	phase_banner.text = ""
+	trespass_label.text = ""
+	controls_label.visible = false
+	world_prompt.visible = false
+	vignette_on = false
 	_redraw_gadgets()
 
 
@@ -205,6 +281,11 @@ func show_run_complete(total: int, upgrades_bought: int, upgrade_names: Array) -
 	bag_label.text = ""
 	job_label.text = ""
 	play_again_button.visible = true
+	phase_banner.text = ""
+	trespass_label.text = ""
+	controls_label.visible = false
+	world_prompt.visible = false
+	vignette_on = false
 	_redraw_gadgets()
 
 
@@ -219,7 +300,31 @@ func hide_shop_hud() -> void:
 	gadgets_visible = false
 	_set_alarm_visuals(false)
 	overlay.color = Color(0.0, 0.0, 0.0, 0.0)
+	phase_banner.text = ""
+	trespass_label.text = ""
+	controls_label.visible = false
+	world_prompt.visible = false
+	toast_label.text = ""
+	vignette_on = false
 	_redraw_gadgets()
+
+
+func set_toast(text: String) -> void:
+	toast_text = text
+	toast_label.text = text
+
+
+func set_world_prompt(text: String, screen_pos: Vector2) -> void:
+	if text == "":
+		world_prompt.visible = false
+		return
+	world_prompt.visible = true
+	world_prompt.text = text
+	world_prompt.position = screen_pos
+
+
+func set_controls_visible(visible: bool) -> void:
+	controls_label.visible = visible
 
 
 func format_countdown(seconds: float) -> String:
@@ -249,6 +354,13 @@ func _draw_lights() -> void:
 	_lights.draw_rect(Rect2(0.0, HeistConfig.VIEW_HEIGHT - 8.0, HeistConfig.VIEW_WIDTH, 8.0), color)
 	_lights.draw_rect(Rect2(0.0, 0.0, 8.0, HeistConfig.VIEW_HEIGHT), color)
 	_lights.draw_rect(Rect2(HeistConfig.VIEW_WIDTH - 8.0, 0.0, 8.0, HeistConfig.VIEW_HEIGHT), color)
+	if vignette_on:
+		var vig := 0.10 + 0.08 * absf(sin(pulse_time * 3.0))
+		var edge := Color(0.7, 0.05, 0.05, vig)
+		_lights.draw_rect(Rect2(0.0, 0.0, HeistConfig.VIEW_WIDTH, 28.0), edge)
+		_lights.draw_rect(Rect2(0.0, HeistConfig.VIEW_HEIGHT - 28.0, HeistConfig.VIEW_WIDTH, 28.0), edge)
+		_lights.draw_rect(Rect2(0.0, 0.0, 28.0, HeistConfig.VIEW_HEIGHT), edge)
+		_lights.draw_rect(Rect2(HeistConfig.VIEW_WIDTH - 28.0, 0.0, 28.0, HeistConfig.VIEW_HEIGHT), edge)
 
 
 func _draw_gadgets() -> void:

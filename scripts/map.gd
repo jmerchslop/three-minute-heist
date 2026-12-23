@@ -87,6 +87,7 @@ func _draw() -> void:
 	)
 	draw_rect(floor_rect, HeistConfig.COLOR_FLOOR)
 
+	_draw_restricted_zones()
 	_draw_cable_trail()
 	_draw_gold_dust()
 	_draw_junction_box()
@@ -99,6 +100,41 @@ func _draw() -> void:
 			continue
 		draw_rect(rect, HeistConfig.COLOR_WALL)
 		draw_rect(rect, HeistConfig.COLOR_WALL_OUTLINE, false, 3.0)
+
+
+func restricted_zones() -> Array:
+	return layout.get("restricted", [])
+
+
+func is_restricted(point: Vector2) -> bool:
+	for zone in restricted_zones():
+		var rect: Rect2 = zone
+		if rect.has_point(point):
+			return true
+	return false
+
+
+func _draw_restricted_zones() -> void:
+	var font := ThemeDB.fallback_font
+	for zone in restricted_zones():
+		var rect: Rect2 = zone
+		draw_rect(rect, HeistConfig.COLOR_RESTRICTED_FILL)
+		_draw_hatch(rect)
+		draw_rect(rect, HeistConfig.COLOR_RESTRICTED_EDGE, false, 2.0)
+		draw_string(font, rect.position + Vector2(10.0, 22.0), "RESTRICTED", HORIZONTAL_ALIGNMENT_LEFT, -1, 14, HeistConfig.COLOR_RESTRICTED_EDGE)
+
+
+func _draw_hatch(rect: Rect2) -> void:
+	var step := 14.0
+	var x := rect.position.x - rect.size.y
+	while x < rect.end.x:
+		var start := Vector2(x, rect.position.y)
+		var end := Vector2(x + rect.size.y, rect.end.y)
+		start.x = clampf(start.x, rect.position.x, rect.end.x)
+		end.x = clampf(end.x, rect.position.x, rect.end.x)
+		if start.x != end.x or start.y != end.y:
+			draw_line(start, end, HeistConfig.COLOR_RESTRICTED_HATCH, 1.5)
+		x += step
 
 
 func _draw_cable_trail() -> void:

@@ -150,6 +150,7 @@ func test_camera_alarm_and_bust() -> void:
 
 func test_smoke_blocks_vision() -> void:
 	await load_main()
+	main.mask_up()
 	_freeze_all()
 	main.run_state.smoke_charges = 1
 	var guard = main.guards[0]
@@ -180,6 +181,7 @@ func test_smoke_blocks_vision() -> void:
 
 func test_emp_cameras_and_countdown() -> void:
 	await load_main()
+	main.mask_up()
 	_freeze_all()
 	main.run_state.emp_charges = 2
 	var camera = main.cameras[0]
@@ -203,6 +205,7 @@ func test_emp_cameras_and_countdown() -> void:
 	_check(not camera.is_disabled(), "walls block the EMP pulse")
 
 	main.reset_heist()
+	main.mask_up()
 	main.run_state.emp_charges = 1
 	main.start_alarm()
 	var before: float = main.countdown

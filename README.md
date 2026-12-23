@@ -18,6 +18,7 @@ godot --path .
 - Shift (hold): sneak
 - E (hold): crack a nearby container
 - E in the van zone: escape
+- Space or M (hold): GO CRIMINAL
 - 1 or Q: Smoke Bomb
 - 2 or F: EMP Pulse
 - R: restart the current job; on BUSTED or RUN COMPLETE, start a new run
@@ -31,5 +32,6 @@ godot --headless --path . --import
 godot --headless --path . --script tests/h1_tests.gd
 godot --headless --path . --script tests/h2_tests.gd
 godot --headless --path . --script tests/h3_tests.gd
+godot --headless --path . --script tests/h4_tests.gd
 godot --headless --path . --quit-after 300
 ```

@@ -42,7 +42,7 @@ func test_new_run_and_job1_matches_h1() -> void:
 	_check(drawer.cash_value == 200, "Job 1 drawer pays $200")
 	_check(wired.cash_value == 2500, "Job 1 main safe pays $2500")
 	_check(main.hud.job_label.text == "JOB 1/3 - CORNER BANK", "HUD shows Job 1 name")
-	_check(main.get_phase_name() == "PREP", "Job 1 starts in prep")
+	_check(main.get_phase_name() == "CASING", "Job 1 starts in prep")
 
 
 func test_escape_job1_opens_shop() -> void:
@@ -121,7 +121,7 @@ func test_next_jobs_scale() -> void:
 	await _open_shop_from_escape()
 	main.go_to_next_heist()
 	_check(main.run_state.job_number == 2, "NEXT HEIST loads Job 2")
-	_check(main.get_phase_name() == "PREP", "Job 2 starts in prep")
+	_check(main.get_phase_name() == "CASING", "Job 2 starts in prep")
 	_check(main.guards.size() == 4, "Job 2 has 4 guards")
 	_check(is_equal_approx(main.guards[0].patrol_speed, 100.0), "Job 2 patrol speed is 100")
 	main.guards[0].set_alarm_mode(true)
@@ -223,11 +223,12 @@ func test_restart_keeps_run_state() -> void:
 	var kept: Array[String] = [HeistConfig.UPGRADE_BIGGER_DUFFEL]
 	main.run_state.owned_upgrades = kept
 	main.reset_heist()
+	main.mask_up()
 	var drawer = main.get_containers_by_kind(LootContainer.Kind.DRAWER)[0]
 	main.finish_container(drawer)
 	main.player.global_position = Vector2(300.0, 300.0)
 	main.reset_heist()
-	_check(main.get_phase_name() == "PREP", "R during a job returns to prep")
+	_check(main.get_phase_name() == "CASING", "R during a job returns to prep")
 	_check(main.run_state.banked_cash == 900, "R during a job keeps banked cash")
 	_check(main.run_state.has_upgrade(HeistConfig.UPGRADE_BIGGER_DUFFEL), "R during a job keeps upgrades")
 	_check(main.player.bag_cash == 0, "R during a job clears carried cash")
@@ -243,6 +244,7 @@ func test_busted_starts_new_run() -> void:
 	main.run_state.heists_cleared = 1
 	main.run_state.job_number = 2
 	main.reset_heist()
+	main.mask_up()
 	var drawer = main.get_containers_by_kind(LootContainer.Kind.DRAWER)[0]
 	main.finish_container(drawer)
 	main.start_alarm()
@@ -255,7 +257,7 @@ func test_busted_starts_new_run() -> void:
 	_check(main.run_state.banked_cash == 0, "restart after bust clears banked cash")
 	_check(main.run_state.owned_upgrades.is_empty(), "restart after bust clears upgrades")
 	_check(main.guards.size() == 3, "new run restores Job 1 guard count")
-	_check(main.get_phase_name() == "PREP", "new run starts in prep")
+	_check(main.get_phase_name() == "CASING", "new run starts in prep")
 
 
 func test_job3_run_complete() -> void:
@@ -267,6 +269,7 @@ func test_job3_run_complete() -> void:
 	main.run_state.owned_upgrades = owned_lens
 	main.run_state.upgrades_bought = 1
 	main.reset_heist()
+	main.mask_up()
 	var drawer = main.get_containers_by_kind(LootContainer.Kind.DRAWER)[0]
 	main.finish_container(drawer)
 	main.player.global_position = HeistConfig.VAN_CENTER
@@ -285,6 +288,7 @@ func test_job3_run_complete() -> void:
 
 
 func _escape_with_cash(min_cash: int) -> void:
+	main.mask_up()
 	if min_cash >= 1200:
 		var high = main.get_containers_by_kind(LootContainer.Kind.HIGH_TIER)[0]
 		main.finish_container(high)

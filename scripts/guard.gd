@@ -13,6 +13,7 @@ var current_pause_duration: float = HeistConfig.GUARD_WAYPOINT_PAUSE
 var detection_tint: float = 0.0
 var player_ref: Node2D = null
 var patrol_speed: float = HeistConfig.GUARD_SPEED
+var calm_cone: bool = false
 
 
 func setup(patrol: Array, p_watch_safe: Vector2, p_patrol_speed: float = HeistConfig.GUARD_SPEED) -> void:
@@ -125,12 +126,22 @@ func _has_line_of_sight(target_pos: Vector2) -> bool:
 	return hit.is_empty()
 
 
+func set_calm_cone(value: bool) -> void:
+	if calm_cone == value:
+		return
+	calm_cone = value
+	queue_redraw()
+
+
 func cone_color() -> Color:
+	var color := HeistConfig.COLOR_CONE_YELLOW
 	if detection_tint > 0.66:
-		return HeistConfig.COLOR_CONE_RED
-	if detection_tint > 0.33:
-		return HeistConfig.COLOR_CONE_ORANGE
-	return HeistConfig.COLOR_CONE_YELLOW
+		color = HeistConfig.COLOR_CONE_RED
+	elif detection_tint > 0.33:
+		color = HeistConfig.COLOR_CONE_ORANGE
+	if calm_cone:
+		color.a *= HeistConfig.CONE_CALM_ALPHA
+	return color
 
 
 func _draw() -> void:

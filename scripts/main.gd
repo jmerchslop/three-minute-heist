@@ -1,8 +1,8 @@
 extends Node2D
 
-## Owns heist phase, alarm, countdown, cracking, results, pause, restart, run flow, cameras, and gadgets.
+## Owns heist phase, casing, mask-up, alarm, countdown, cracking, results, cameras, and gadgets.
 
-enum Phase { PREP, ALARM, ESCAPED, BUSTED, SHOP, RUN_COMPLETE }
+enum Phase { CASING, MASKED_UP, ALARM, ESCAPED, BUSTED, SHOP, RUN_COMPLETE }
 
 @onready var map: Node2D = $Map
 @onready var containers_root: Node2D = $Containers
@@ -16,7 +16,7 @@ enum Phase { PREP, ALARM, ESCAPED, BUSTED, SHOP, RUN_COMPLETE }
 @onready var run_state: RunState = $RunState
 @onready var van_shop: CanvasLayer = $VanShop
 
-var phase: Phase = Phase.PREP
+var phase: Phase = Phase.CASING
 var alarm_started: bool = false
 var countdown: float = 0.0
 var countdown_running: bool = false
@@ -24,7 +24,10 @@ var countdown_pause_left: float = 0.0
 var banner_left: float = 0.0
 var bag_full_left: float = 0.0
 var grab_loot_left: float = 0.0
+var casing_prompt_left: float = 0.0
+var casing_prompt_text: String = ""
 var escape_banner_left: float = 0.0
+var going_criminal_left: float = 0.0
 var last_take: int = 0
 var paused: bool = false
 var containers: Array = []
@@ -35,6 +38,11 @@ var emp_ring_left: float = 0.0
 var emp_ring_radius: float = 0.0
 var current_layout: Dictionary = {}
 var boot_ok: bool = false
+var mask_hold: float = 0.0
+var clue_seen: Dictionary = {}
+var toast_queue: Array[String] = []
+var toast_left: float = 0.0
+var cash_pops: Array = []
 
 
 func _ready() -> void:
@@ -53,8 +61,11 @@ func _unhandled_input(event: InputEvent) -> void:
 		_handle_restart()
 		get_viewport().set_input_as_handled()
 	elif event.is_action_pressed("pause"):
-		if phase == Phase.PREP or phase == Phase.ALARM:
+		if _job_active():
 			set_paused(not paused)
+			if paused:
+				mask_hold = 0.0
+				player.mask_progress = 0.0
 		get_viewport().set_input_as_handled()
 	elif event.is_action_pressed("smoke"):
 		use_smoke()
@@ -83,19 +94,26 @@ func simulate(delta: float) -> void:
 		_refresh_hud()
 		return
 
-	var playing := phase == Phase.PREP or phase == Phase.ALARM
-	_update_crack(delta, playing)
+	var playing := _job_active()
+	_update_mask(delta)
+	_update_crack(delta, playing and _heist_live())
 	player.tick_move(delta, playing and not player.cracking)
+	player.tick_flash(delta)
 
 	for guard in guards:
 		guard.tick_patrol(delta)
 	for camera in cameras:
 		camera.tick_camera(delta)
 	_tick_effects(delta)
+	_tick_cash_pops(delta)
+	_tick_toasts(delta)
 
+	_update_calm_cones()
 	_update_detection(delta)
 	_update_timers(delta)
+	_try_casing_prompts()
 	_try_van_escape()
+	_check_clues()
 	_check_countdown_bust()
 	map.tick_lens(delta)
 	hud.tick_hud(delta)
@@ -134,11 +152,30 @@ func open_shop() -> void:
 func set_paused(value: bool) -> void:
 	paused = value
 	pause_layer.set_paused_visible(paused)
+	if paused:
+		mask_hold = 0.0
+		player.mask_progress = 0.0
+		hud.set_controls_visible(false)
+
+
+func mask_up() -> void:
+	if phase != Phase.CASING:
+		return
+	phase = Phase.MASKED_UP
+	player.set_masked(true)
+	going_criminal_left = HeistConfig.GO_CRIMINAL_BANNER_TIME
+	mask_hold = 0.0
+	_apply_lens()
+	if any_guard_sees_player() or any_camera_sees_player():
+		start_alarm()
+	_refresh_hud()
 
 
 func start_alarm() -> void:
 	if alarm_started:
 		return
+	if phase == Phase.CASING:
+		player.set_masked(true)
 	alarm_started = true
 	phase = Phase.ALARM
 	countdown = run_state.countdown_start()
@@ -150,13 +187,17 @@ func start_alarm() -> void:
 	map.set_lens_active(false)
 	for guard in guards:
 		guard.set_alarm_mode(true)
+		guard.set_calm_cone(false)
 	for camera in cameras:
 		camera.set_alarm_mode(true)
+		camera.set_calm_cone(false)
 	_refresh_hud()
 
 
 func finish_container(container: Node2D) -> void:
 	if container == null or container.opened:
+		return
+	if not _heist_live():
 		return
 	if not player.has_room_for(container.slot_cost):
 		bag_full_left = HeistConfig.BAG_FULL_TIME
@@ -170,12 +211,13 @@ func finish_container(container: Node2D) -> void:
 	container.queue_redraw()
 	player.cracking = false
 	player.crack_target = null
+	_spawn_cash_pop(container.global_position, container.cash_value)
 	if container.wired:
 		start_alarm()
 
 
 func try_escape() -> bool:
-	if phase != Phase.PREP and phase != Phase.ALARM:
+	if not _heist_live():
 		return false
 	if not van.player_inside(player):
 		return false
@@ -211,7 +253,7 @@ func force_bust() -> void:
 func use_smoke() -> bool:
 	if paused:
 		return false
-	if phase != Phase.PREP and phase != Phase.ALARM:
+	if not _heist_live():
 		return false
 	if not run_state.spend_smoke():
 		return false
@@ -227,7 +269,7 @@ func use_smoke() -> bool:
 func use_emp() -> bool:
 	if paused:
 		return false
-	if phase != Phase.PREP and phase != Phase.ALARM:
+	if not _heist_live():
 		return false
 	if not run_state.spend_emp():
 		return false
@@ -248,10 +290,22 @@ func is_countdown_paused() -> bool:
 	return countdown_pause_left > 0.0
 
 
+func is_detection_allowed() -> bool:
+	if phase == Phase.CASING:
+		return map.is_restricted(player.global_position)
+	return phase == Phase.MASKED_UP or phase == Phase.ALARM
+
+
+func is_trespassing() -> bool:
+	return phase == Phase.CASING and map.is_restricted(player.global_position)
+
+
 func get_phase_name() -> String:
 	match phase:
-		Phase.PREP:
-			return "PREP"
+		Phase.CASING:
+			return "CASING"
+		Phase.MASKED_UP:
+			return "MASKED_UP"
 		Phase.ALARM:
 			return "ALARM"
 		Phase.ESCAPED:
@@ -263,6 +317,10 @@ func get_phase_name() -> String:
 		Phase.RUN_COMPLETE:
 			return "RUN_COMPLETE"
 	return "UNKNOWN"
+
+
+func phase_banner_text() -> String:
+	return hud.phase_banner.text
 
 
 func job_hud_text() -> String:
@@ -299,13 +357,29 @@ func any_camera_sees_player() -> bool:
 	return false
 
 
+func floating_prompt_text() -> String:
+	return hud.world_prompt.text if hud.world_prompt.visible else ""
+
+
+func current_toast_text() -> String:
+	return hud.toast_label.text
+
+
+func _job_active() -> bool:
+	return phase == Phase.CASING or phase == Phase.MASKED_UP or phase == Phase.ALARM
+
+
+func _heist_live() -> bool:
+	return phase == Phase.MASKED_UP or phase == Phase.ALARM
+
+
 func _handle_restart() -> void:
 	if phase == Phase.SHOP:
 		return
 	if phase == Phase.BUSTED or phase == Phase.RUN_COMPLETE:
 		start_new_run()
 		return
-	if phase == Phase.PREP or phase == Phase.ALARM:
+	if _job_active():
 		reset_heist()
 
 
@@ -315,7 +389,7 @@ func _load_job(job_number: int, rebuild_actors: bool, restore_charges: bool) -> 
 		run_state.restore_job_charges()
 	else:
 		run_state.snapshot_job_charges()
-	phase = Phase.PREP
+	phase = Phase.CASING
 	alarm_started = false
 	countdown = 0.0
 	countdown_running = false
@@ -323,8 +397,15 @@ func _load_job(job_number: int, rebuild_actors: bool, restore_charges: bool) -> 
 	banner_left = 0.0
 	bag_full_left = 0.0
 	grab_loot_left = 0.0
+	casing_prompt_left = 0.0
 	escape_banner_left = 0.0
+	going_criminal_left = 0.0
 	emp_ring_left = 0.0
+	mask_hold = 0.0
+	clue_seen.clear()
+	toast_queue.clear()
+	toast_left = 0.0
+	cash_pops.clear()
 	set_paused(false)
 	_clear_effects()
 	current_layout = Layouts.for_job(job_number)
@@ -345,6 +426,7 @@ func _load_job(job_number: int, rebuild_actors: bool, restore_charges: bool) -> 
 	player.apply_upgrades(run_state)
 	_apply_lens()
 	hud.show_message("")
+	hud.set_toast("")
 	_refresh_hud()
 
 
@@ -435,8 +517,26 @@ func _rebuild_cameras() -> void:
 
 
 func _apply_lens() -> void:
-	var show_lens := phase == Phase.PREP and run_state.has_upgrade(HeistConfig.UPGRADE_BLUEPRINT_LENS)
+	var quiet := phase == Phase.CASING or phase == Phase.MASKED_UP
+	var show_lens := quiet and run_state.has_upgrade(HeistConfig.UPGRADE_BLUEPRINT_LENS)
 	map.set_lens_active(show_lens)
+
+
+func _update_mask(delta: float) -> void:
+	if phase != Phase.CASING:
+		mask_hold = 0.0
+		player.mask_progress = 0.0
+		return
+	if Input.is_action_pressed("mask_up"):
+		mask_hold += delta
+		player.mask_progress = mask_hold
+		player.queue_redraw()
+		if mask_hold >= HeistConfig.MASK_HOLD_TIME:
+			mask_up()
+	else:
+		mask_hold = 0.0
+		player.mask_progress = 0.0
+		player.queue_redraw()
 
 
 func _update_crack(delta: float, playing: bool) -> void:
@@ -482,18 +582,27 @@ func _nearest_closed_container() -> Node2D:
 	return best
 
 
+func _update_calm_cones() -> void:
+	var calm: bool = phase == Phase.CASING and not map.is_restricted(player.global_position)
+	for guard in guards:
+		guard.set_calm_cone(calm)
+	for camera in cameras:
+		camera.set_calm_cone(calm)
+
+
 func _update_detection(delta: float) -> void:
-	if phase != Phase.PREP and phase != Phase.ALARM:
+	if not _job_active():
 		return
-	var camera_sees := any_camera_sees_player()
-	var seen := any_guard_sees_player() or camera_sees
+	var seen := false
+	if is_detection_allowed():
+		seen = any_guard_sees_player() or any_camera_sees_player()
 	player.update_detection(delta, seen)
 	for guard in guards:
 		guard.set_detection_tint(player.detection)
 	for camera in cameras:
-		camera.set_detecting(camera.can_see(player))
+		camera.set_detecting(is_detection_allowed() and camera.can_see(player))
 	if player.detection >= 1.0:
-		if phase == Phase.PREP:
+		if phase == Phase.CASING or phase == Phase.MASKED_UP:
 			start_alarm()
 		elif phase == Phase.ALARM:
 			force_bust()
@@ -506,10 +615,28 @@ func _update_timers(delta: float) -> void:
 		bag_full_left = maxf(0.0, bag_full_left - delta)
 	if grab_loot_left > 0.0:
 		grab_loot_left = maxf(0.0, grab_loot_left - delta)
+	if casing_prompt_left > 0.0:
+		casing_prompt_left = maxf(0.0, casing_prompt_left - delta)
+	if going_criminal_left > 0.0:
+		going_criminal_left = maxf(0.0, going_criminal_left - delta)
 	if countdown_pause_left > 0.0:
 		countdown_pause_left = maxf(0.0, countdown_pause_left - delta)
 	elif countdown_running and phase == Phase.ALARM:
 		countdown = maxf(0.0, countdown - delta)
+
+
+func _try_casing_prompts() -> void:
+	if phase != Phase.CASING:
+		return
+	if not Input.is_action_just_pressed("interact"):
+		return
+	if van.player_inside(player):
+		casing_prompt_text = "GO CRIMINAL FIRST"
+		casing_prompt_left = HeistConfig.CASING_PROMPT_TIME
+		return
+	if _nearest_closed_container() != null:
+		casing_prompt_text = "HOLD SPACE TO GO CRIMINAL FIRST"
+		casing_prompt_left = HeistConfig.CASING_PROMPT_TIME
 
 
 func _try_van_escape() -> void:
@@ -527,6 +654,120 @@ func _check_countdown_bust() -> void:
 	if van.player_inside(player) and player.bag_cash >= 1:
 		return
 	force_bust()
+
+
+func _check_clues() -> void:
+	if phase != Phase.CASING and phase != Phase.MASKED_UP:
+		return
+	if _near_cable():
+		_queue_clue("cable", _cable_toast())
+	if player.global_position.distance_to(current_layout["gold_dust"]) <= HeistConfig.CLUE_DUST_RANGE:
+		_queue_clue("dust", "CLUE: Gold dust & drag marks - high-value safe!")
+	_check_watch_clue()
+	_check_camera_clue()
+
+
+func _near_cable() -> bool:
+	var path: Array = current_layout.get("cable", [])
+	for i in range(path.size() - 1):
+		if _distance_to_segment(player.global_position, path[i], path[i + 1]) <= HeistConfig.CLUE_CABLE_RANGE:
+			return true
+	return false
+
+
+func _distance_to_segment(point: Vector2, a: Vector2, b: Vector2) -> float:
+	var ab := b - a
+	var length_sq := ab.length_squared()
+	if length_sq <= 0.0001:
+		return point.distance_to(a)
+	var t := clampf((point - a).dot(ab) / length_sq, 0.0, 1.0)
+	return point.distance_to(a + ab * t)
+
+
+func _cable_toast() -> String:
+	var payout := HeistConfig.round_payout(HeistConfig.MAIN_SAFE_CASH, float(HeistConfig.job_data(run_state.job_number)["payout"]))
+	return "CLUE: Yellow cable leads to the Main Wired Safe ($%s)!" % _format_cash(payout)
+
+
+func _format_cash(amount: int) -> String:
+	var raw := str(amount)
+	var out := ""
+	var count := 0
+	for i in range(raw.length() - 1, -1, -1):
+		if count > 0 and count % 3 == 0:
+			out = "," + out
+		out = raw[i] + out
+		count += 1
+	return out
+
+
+func _check_watch_clue() -> void:
+	var index := int(current_layout.get("watch_guard_index", 1))
+	if index < 0 or index >= guards.size():
+		return
+	var guard = guards[index]
+	if guard.pause_left <= 0.0:
+		return
+	var wp: Dictionary = guard.waypoints[guard.waypoint_index]
+	if not bool(wp.get("watch", false)):
+		return
+	if player.global_position.distance_to(guard.global_position) > HeistConfig.CLUE_WATCH_RANGE:
+		return
+	if not Vision.has_line_of_sight(player, guard.global_position):
+		return
+	_queue_clue("watch", "CLUE: Guard babysitting a safe - high-value loot!")
+
+
+func _check_camera_clue() -> void:
+	for camera in cameras:
+		if player.global_position.distance_to(camera.watch_pos) <= HeistConfig.CLUE_CAMERA_RANGE:
+			_queue_clue("camera", "CLUE: Camera coverage - guards high-value loot, never decoys!")
+			return
+		if player.global_position.distance_to(camera.global_position) <= HeistConfig.CLUE_CAMERA_RANGE:
+			_queue_clue("camera", "CLUE: Camera coverage - guards high-value loot, never decoys!")
+			return
+
+
+func _queue_clue(clue_id: String, text: String) -> void:
+	if clue_seen.has(clue_id):
+		return
+	clue_seen[clue_id] = true
+	toast_queue.append(text)
+	if toast_left <= 0.0:
+		_show_next_toast()
+
+
+func _show_next_toast() -> void:
+	if toast_queue.is_empty():
+		hud.set_toast("")
+		toast_left = 0.0
+		return
+	hud.set_toast(toast_queue.pop_front())
+	toast_left = HeistConfig.CLUE_TOAST_TIME
+
+
+func _tick_toasts(delta: float) -> void:
+	if toast_left <= 0.0:
+		return
+	toast_left = maxf(0.0, toast_left - delta)
+	if toast_left <= 0.0:
+		_show_next_toast()
+
+
+func _spawn_cash_pop(pos: Vector2, amount: int) -> void:
+	cash_pops.append({"pos": pos, "text": "+$%s!" % _format_cash(amount), "life": HeistConfig.CASH_POPUP_TIME})
+	queue_redraw()
+
+
+func _tick_cash_pops(delta: float) -> void:
+	var kept: Array = []
+	for pop in cash_pops:
+		pop["life"] = float(pop["life"]) - delta
+		if float(pop["life"]) > 0.0:
+			kept.append(pop)
+	cash_pops = kept
+	if not cash_pops.is_empty():
+		queue_redraw()
 
 
 func _tick_effects(delta: float) -> void:
@@ -569,10 +810,12 @@ func _clear_effects() -> void:
 
 func _refresh_hud() -> void:
 	hud.set_gadget_charges(run_state.smoke_charges, run_state.emp_charges)
-	if phase == Phase.PREP or phase == Phase.ALARM:
+	if _job_active():
 		hud.set_job_text(job_hud_text())
-	if phase == Phase.PREP:
-		hud.show_prep(player.bag_label())
+	if phase == Phase.CASING:
+		hud.show_casing(player.bag_label(), is_trespassing())
+	elif phase == Phase.MASKED_UP:
+		hud.show_masked(player.bag_label(), going_criminal_left > 0.0)
 	elif phase == Phase.ALARM:
 		hud.show_alarm(player.bag_label(), countdown, banner_left, is_countdown_paused())
 	elif phase == Phase.ESCAPED:
@@ -585,12 +828,47 @@ func _refresh_hud() -> void:
 	elif phase == Phase.RUN_COMPLETE:
 		hud.show_run_complete(run_state.banked_cash, run_state.upgrades_bought, run_state.owned_upgrade_names())
 
+	if paused:
+		hud.set_controls_visible(false)
+
+	_refresh_world_prompt()
+
 	if bag_full_left > 0.0:
 		hud.show_message("BAG FULL")
 	elif grab_loot_left > 0.0:
 		hud.show_message("GRAB SOME LOOT FIRST")
-	elif phase == Phase.PREP or phase == Phase.ALARM:
+	elif casing_prompt_left > 0.0:
+		hud.show_message(casing_prompt_text)
+	elif _job_active():
 		hud.show_message("")
+
+
+func _refresh_world_prompt() -> void:
+	if not _job_active():
+		hud.set_world_prompt("", Vector2.ZERO)
+		return
+	var text := ""
+	var anchor := Vector2.ZERO
+	if van.player_inside(player):
+		anchor = van.global_position + Vector2(-70.0, -48.0)
+		if phase == Phase.CASING:
+			text = "GO CRIMINAL FIRST"
+		elif player.bag_cash < 1:
+			text = "GRAB LOOT FIRST"
+		else:
+			text = "[E] ESCAPE ($%s)" % _format_cash(player.bag_cash)
+	else:
+		var target := _nearest_closed_container()
+		if target != null:
+			anchor = target.global_position + Vector2(-70.0, -42.0)
+			if phase == Phase.CASING:
+				text = "GO CRIMINAL FIRST [SPACE]"
+			else:
+				text = "[HOLD E] CRACK"
+	if player.mask_progress > 0.0 and phase == Phase.CASING:
+		text = "GOING CRIMINAL..."
+		anchor = player.global_position + Vector2(-60.0, -52.0)
+	hud.set_world_prompt(text, anchor)
 
 
 func _on_shop_buy(index: int) -> void:
@@ -610,6 +888,13 @@ func _on_shop_buy_emp() -> void:
 
 
 func _draw() -> void:
-	if emp_ring_radius <= 0.0:
-		return
-	draw_arc(player.global_position, emp_ring_radius, 0.0, TAU, 48, Color(0.25, 0.65, 1.0, 0.9), 3.0)
+	if emp_ring_radius > 0.0:
+		draw_arc(player.global_position, emp_ring_radius, 0.0, TAU, 48, Color(0.25, 0.65, 1.0, 0.9), 3.0)
+	var font := ThemeDB.fallback_font
+	for pop in cash_pops:
+		var life := float(pop["life"])
+		var rise := (1.0 - life / HeistConfig.CASH_POPUP_TIME) * HeistConfig.CASH_POPUP_RISE
+		var pos: Vector2 = pop["pos"] + Vector2(-24.0, -28.0 - rise)
+		var alpha := clampf(life / HeistConfig.CASH_POPUP_TIME, 0.0, 1.0)
+		draw_string(font, pos + Vector2(1.0, 1.0), str(pop["text"]), HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Color(0.1, 0.08, 0.02, alpha))
+		draw_string(font, pos, str(pop["text"]), HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Color(0.95, 0.78, 0.18, alpha))

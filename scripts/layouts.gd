@@ -33,6 +33,10 @@ static func corner_bank() -> Dictionary:
 		"gold_dust": HeistConfig.GOLD_DUST_POS,
 		"watch_waypoint": HeistConfig.WATCH_WAYPOINT,
 		"watch_guard_index": HeistConfig.WATCH_GUARD_INDEX,
+		"restricted": [
+			Rect2(56.0, 64.0, 368.0, 160.0),
+			Rect2(456.0, 64.0, 368.0, 160.0),
+		],
 		"patrols": HeistConfig.GUARD_PATROLS,
 		"cameras": [
 			{
@@ -71,6 +75,11 @@ static func art_gallery() -> Dictionary:
 		"gold_dust": Vector2(1110.0, 348.0),
 		"watch_waypoint": watch_wp,
 		"watch_guard_index": 1,
+		"restricted": [
+			Rect2(56.0, 64.0, 248.0, 148.0),
+			Rect2(976.0, 64.0, 248.0, 148.0),
+			Rect2(976.0, 236.0, 248.0, 136.0),
+		],
 		"patrols": [
 			[
 				{"pos": Vector2(420.0, 220.0), "pause": 0.6, "watch": false},
@@ -130,6 +139,10 @@ static func vault_hq() -> Dictionary:
 		"gold_dust": Vector2(1100.0, 408.0),
 		"watch_waypoint": watch_wp,
 		"watch_guard_index": 1,
+		"restricted": [
+			Rect2(56.0, 64.0, 288.0, 448.0),
+			Rect2(936.0, 64.0, 288.0, 448.0),
+		],
 		"patrols": [
 			[
 				{"pos": Vector2(120.0, 200.0), "pause": 0.6, "watch": false},

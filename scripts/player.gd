@@ -16,6 +16,9 @@ var sneak_speed: float = HeistConfig.SNEAK_SPEED
 var sneak_fill_rate: float = 1.0
 var adrenaline: bool = false
 var alarm_active: bool = false
+var masked: bool = false
+var mask_progress: float = 0.0
+var flash_left: float = 0.0
 
 
 func _ready() -> void:
@@ -41,6 +44,17 @@ func reset_player(spawn: Vector2 = HeistConfig.PLAYER_SPAWN) -> void:
 	cracking = false
 	crack_target = null
 	alarm_active = false
+	masked = false
+	mask_progress = 0.0
+	flash_left = 0.0
+	queue_redraw()
+
+
+func set_masked(value: bool) -> void:
+	masked = value
+	mask_progress = 0.0
+	if value:
+		flash_left = HeistConfig.GO_CRIMINAL_FLASH_TIME
 	queue_redraw()
 
 
@@ -114,11 +128,32 @@ func tick_move(delta: float, allow_move: bool) -> void:
 		pass
 
 
+func tick_flash(delta: float) -> void:
+	if flash_left > 0.0:
+		flash_left = maxf(0.0, flash_left - delta)
+		queue_redraw()
+
+
 func _draw() -> void:
-	draw_circle(Vector2.ZERO, HeistConfig.PLAYER_RADIUS, HeistConfig.COLOR_PLAYER)
-	draw_circle(Vector2.ZERO, HeistConfig.PLAYER_RADIUS, Color(0.05, 0.25, 0.28), false, 2.0)
+	if masked:
+		var body := HeistConfig.COLOR_PLAYER
+		if flash_left > 0.0:
+			body = Color(1.0, 1.0, 0.85)
+		draw_circle(Vector2.ZERO, HeistConfig.PLAYER_RADIUS, body)
+		draw_circle(Vector2.ZERO, HeistConfig.PLAYER_RADIUS, Color(0.05, 0.25, 0.28), false, 2.0)
+		var visor_dir := facing.normalized()
+		var side := Vector2(-visor_dir.y, visor_dir.x) * 8.0
+		var mid := visor_dir * 3.0
+		draw_line(mid - side, mid + side, Color(0.08, 0.10, 0.12), 4.0)
+	else:
+		draw_circle(Vector2.ZERO, HeistConfig.PLAYER_RADIUS, HeistConfig.COLOR_PLAYER_CASING)
+		draw_circle(Vector2.ZERO, HeistConfig.PLAYER_RADIUS, HeistConfig.COLOR_PLAYER_CASING_OUTLINE, false, 2.0)
 	var notch := facing.normalized() * (HeistConfig.PLAYER_RADIUS + 2.0)
-	draw_circle(notch, 3.5, Color(0.08, 0.35, 0.38))
+	draw_circle(notch, 3.5, Color(0.08, 0.35, 0.38) if masked else Color(0.28, 0.36, 0.46))
+
+	if mask_progress > 0.0:
+		var ratio := clampf(mask_progress / HeistConfig.MASK_HOLD_TIME, 0.0, 1.0)
+		draw_arc(Vector2.ZERO, 20.0, -PI * 0.5, -PI * 0.5 + TAU * ratio, 28, Color(0.95, 0.82, 0.25), 3.0)
 
 	# Detection ring above the player.
 	var ring_center := Vector2(0.0, -24.0)

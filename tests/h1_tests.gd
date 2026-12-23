@@ -33,10 +33,10 @@ func test_boot_prep_state() -> void:
 	await load_main()
 	_check(main != null, "main scene boots")
 	_check(main.boot_ok, "main reports a clean boot")
-	_check(main.get_phase_name() == "PREP", "starts in prep")
+	_check(main.get_phase_name() == "CASING", "starts in prep")
 	_check(main.player.bag_slots == 0, "bag starts at 0 slots")
 	_check(main.player.bag_label() == "BAG 0/4", "HUD bag text is BAG 0/4")
-	_check(main.hud.phase_label.text == "PREP - FIND THE LOOT", "HUD shows prep prompt")
+	_check(main.hud.phase_label.text == HeistConfig.BANNER_CASING, "HUD shows prep prompt")
 	_check(not main.countdown_running, "no countdown in prep")
 	_check(not main.is_countdown_visible(), "countdown is hidden in prep")
 	_check(main.hud.countdown_label.text == "", "countdown label is empty in prep")
@@ -46,6 +46,7 @@ func test_boot_prep_state() -> void:
 
 func test_wired_safe_starts_alarm() -> void:
 	await load_main()
+	main.mask_up()
 	var wired = main.get_container_by_kind(LootContainer.Kind.MAIN_WIRED)
 	_check(wired != null and wired.wired, "main safe is wired")
 	main.player.global_position = wired.global_position
@@ -132,6 +133,7 @@ func test_clue_assignment() -> void:
 
 func test_loot_bag_and_bag_full() -> void:
 	await load_main()
+	main.mask_up()
 	var drawers = main.get_containers_by_kind(LootContainer.Kind.DRAWER)
 	var decoys = main.get_containers_by_kind(LootContainer.Kind.DECOY)
 	var highs = main.get_containers_by_kind(LootContainer.Kind.HIGH_TIER)
@@ -149,7 +151,7 @@ func test_loot_bag_and_bag_full() -> void:
 	_check(HeistConfig.BAG_CAPACITY == 4, "bag capacity is 4")
 
 	main.finish_container(drawers[0])
-	_check(main.get_phase_name() == "PREP", "opening a drawer in prep does not start the alarm")
+	_check(main.get_phase_name() == "MASKED_UP", "opening a drawer in prep does not start the alarm")
 	_check(main.player.bag_label() == "BAG 1/4", "bag shows 1/4 after a drawer")
 	_check(main.player.bag_cash == 200, "drawer cash goes into the bag")
 
@@ -229,12 +231,13 @@ func test_alarm_detection_busts() -> void:
 
 func test_van_escape_and_refuse() -> void:
 	await load_main()
+	main.mask_up()
 	main.player.global_position = HeistConfig.VAN_CENTER
 	await _wait_physics()
 	_check(main.van.player_inside(main.player), "player can stand in the van zone")
 	var refused: bool = main.try_escape()
 	_check(not refused, "escape with $0 is refused")
-	_check(main.get_phase_name() == "PREP", "refused escape stays in prep")
+	_check(main.get_phase_name() == "MASKED_UP", "refused escape stays in prep")
 	_check(main.hud.message_label.text == "GRAB SOME LOOT FIRST" or main.grab_loot_left > 0.0, "shows GRAB SOME LOOT FIRST")
 
 	var drawer = main.get_containers_by_kind(LootContainer.Kind.DRAWER)[0]
@@ -250,6 +253,7 @@ func test_van_escape_and_refuse() -> void:
 
 func test_restart_resets() -> void:
 	await load_main()
+	main.mask_up()
 	var drawer = main.get_containers_by_kind(LootContainer.Kind.DRAWER)[0]
 	main.finish_container(drawer)
 	main.start_alarm()
@@ -257,7 +261,7 @@ func test_restart_resets() -> void:
 	main.player.global_position = Vector2(300.0, 300.0)
 	main.set_paused(true)
 	main.reset_heist()
-	_check(main.get_phase_name() == "PREP", "R reset returns to prep")
+	_check(main.get_phase_name() == "CASING", "R reset returns to prep")
 	_check(main.player.bag_slots == 0 and main.player.bag_cash == 0, "R reset empties the bag")
 	_check(main.player.bag_label() == "BAG 0/4", "R reset restores BAG 0/4")
 	_check(not main.countdown_running, "R reset stops the countdown")
@@ -266,7 +270,7 @@ func test_restart_resets() -> void:
 	_check(main.player.global_position.distance_to(HeistConfig.PLAYER_SPAWN) < 1.0, "R reset returns player to spawn")
 	_check(not drawer.opened, "R reset closes containers")
 	_check(not main.paused, "R reset clears pause")
-	_check(main.hud.phase_label.text == "PREP - FIND THE LOOT", "R reset restores prep HUD")
+	_check(main.hud.phase_label.text == HeistConfig.BANNER_CASING, "R reset restores prep HUD")
 
 
 func test_pause_stops_countdown() -> void:
