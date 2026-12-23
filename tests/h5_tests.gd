@@ -24,6 +24,8 @@ func _run_all() -> void:
 	await test_shuffle_rules()
 	await test_seed_stability_and_restart()
 	await test_restricted_follows_main_safe()
+	await test_sight_polygon_fits_shader_and_spans_quadrants()
+	await test_unscouted_clues_hidden_until_seen()
 	_free_main()
 
 
@@ -205,6 +207,61 @@ func test_restricted_follows_main_safe() -> void:
 	_check(main.map.is_restricted(main_pos), "restricted zone covers the main wired safe")
 	main.start_job_with_seed(21)
 	_check(main.map.is_restricted(main.current_layout["main_safe"]), "restricted zone follows the shuffled main safe")
+
+
+func test_sight_polygon_fits_shader_and_spans_quadrants() -> void:
+	await load_main()
+	for job_number in [1, 2, 3]:
+		main.run_state.job_number = job_number
+		main.reset_heist()
+		await _wait_physics()
+		main._update_fog()
+		_check(main.fog.polygon.size() <= HeistConfig.MAX_POLY_POINTS, "Job %d sight polygon fits the shader limit" % job_number)
+		_check(main.fog.polygon.size() >= 12, "Job %d sight polygon is complete" % job_number)
+		var origin: Vector2 = main.player.global_position
+		var pos_x := false
+		var neg_x := false
+		var pos_y := false
+		var neg_y := false
+		for point in main.fog.polygon:
+			var rel: Vector2 = point - origin
+			if rel.x > 8.0:
+				pos_x = true
+			if rel.x < -8.0:
+				neg_x = true
+			if rel.y > 8.0:
+				pos_y = true
+			if rel.y < -8.0:
+				neg_y = true
+		_check(pos_x and neg_x and pos_y and neg_y, "Job %d sight polygon spans all 4 quadrants" % job_number)
+
+
+func test_unscouted_clues_hidden_until_seen() -> void:
+	await load_main()
+	main.player.global_position = HeistConfig.PLAYER_SPAWN
+	await _wait_physics()
+	main._update_fog()
+	_check(main.clue_display_state("cable") == "hidden", "unscouted cable is hidden at spawn")
+	_check(main.clue_display_state("junction") == "hidden", "unscouted junction box is hidden at spawn")
+	_check(main.clue_display_state("dust") == "hidden", "unscouted gold dust is hidden at spawn")
+	_check(main.map.cable_mode == "hidden" and main.map.junction_mode == "hidden" and main.map.dust_mode == "hidden", "map does not draw unscouted clues")
+
+	main.player.global_position = main.current_layout["cable"][0]
+	await _wait_physics()
+	main._update_fog()
+	_check(main.clue_display_state("cable") == "live", "cable is bright once seen")
+	main.player.global_position = main.current_layout["gold_dust"]
+	main._update_fog()
+	_check(main.clue_display_state("dust") == "live", "gold dust is bright once seen")
+	main.player.global_position = main.current_layout["junction"]
+	main._update_fog()
+	_check(main.clue_display_state("junction") == "live", "junction box is bright once seen")
+
+	main.player.global_position = HeistConfig.PLAYER_SPAWN
+	main._update_fog()
+	_check(main.clue_display_state("cable") == "memory", "scouted cable stays softly visible")
+	_check(main.clue_display_state("dust") == "memory", "scouted gold dust stays softly visible")
+	_check(main.clue_display_state("junction") == "memory", "scouted junction box stays softly visible")
 
 
 func load_main() -> void:

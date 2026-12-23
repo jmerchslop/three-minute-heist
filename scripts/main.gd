@@ -947,9 +947,35 @@ func _update_fog() -> void:
 	fog.rebuild(player, map.get_wall_rects())
 	_scout_clues()
 	_apply_live_visibility()
+	_apply_clue_draw_modes()
 	if memory_layer:
 		memory_layer.queue_redraw()
 	map.queue_redraw()
+
+
+func clue_display_state(kind: String) -> String:
+	var in_sight := false
+	var remembered := bool(scouted.get(kind, false))
+	if kind == "cable":
+		in_sight = _cable_in_sight()
+	elif kind == "junction":
+		in_sight = is_in_player_sight(current_layout.get("junction", Vector2.ZERO))
+	elif kind == "dust":
+		in_sight = is_in_player_sight(current_layout.get("gold_dust", Vector2.ZERO))
+	if in_sight:
+		return "live"
+	if remembered:
+		return "memory"
+	return "hidden"
+
+
+func _apply_clue_draw_modes() -> void:
+	# Live clues draw on the map inside the sight hole. Scouted memory is redrawn above the fog.
+	map.set_clue_modes(
+		"live" if clue_display_state("cable") == "live" else "hidden",
+		"live" if clue_display_state("junction") == "live" else "hidden",
+		"live" if clue_display_state("dust") == "live" else "hidden"
+	)
 
 
 func _scout_clues() -> void:

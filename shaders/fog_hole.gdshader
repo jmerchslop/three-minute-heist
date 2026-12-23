@@ -1,6 +1,6 @@
 shader_type canvas_item;
 
-uniform vec2 poly[160];
+uniform vec2 poly[512];
 uniform int poly_count = 0;
 uniform vec4 fog_color = vec4(0.05, 0.10, 0.20, 0.62);
 uniform float fade_px = 12.0;

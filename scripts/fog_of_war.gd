@@ -37,10 +37,13 @@ func rebuild(player: Node2D, walls: Array) -> void:
 		if r.end.x > HeistConfig.VIEW_WIDTH or r.end.y > HeistConfig.VIEW_HEIGHT:
 			continue
 		for corner in [r.position, Vector2(r.end.x, r.position.y), r.end, Vector2(r.position.x, r.end.y)]:
+			if origin.distance_to(corner) > HeistConfig.VISION_RADIUS + 8.0:
+				continue
 			var base: float = (corner - origin).angle()
 			angles.append(base - 0.002)
 			angles.append(base)
 			angles.append(base + 0.002)
+	angles = _dedupe_angles(angles)
 	var hits: Array = []
 	for ang in angles:
 		var dir := Vector2(cos(ang), sin(ang))
@@ -67,14 +70,26 @@ func is_in_sight(point: Vector2, origin: Vector2) -> bool:
 	return Geometry2D.is_point_in_polygon(point, polygon)
 
 
+func _dedupe_angles(angles: Array[float]) -> Array[float]:
+	angles.sort()
+	var kept: Array[float] = []
+	for ang in angles:
+		if kept.is_empty() or absf(ang - kept[kept.size() - 1]) > HeistConfig.VISION_ANGLE_EPSILON:
+			kept.append(ang)
+	return kept
+
+
 func _apply_shader() -> void:
 	if shader_mat == null:
 		return
-	var count := mini(polygon.size(), 160)
+	var count := polygon.size()
+	if count > HeistConfig.MAX_POLY_POINTS:
+		push_error("Vision polygon has %d points, over MAX_POLY_POINTS %d" % [count, HeistConfig.MAX_POLY_POINTS])
+		count = HeistConfig.MAX_POLY_POINTS
 	var packed: Array = []
 	for i in count:
 		packed.append(polygon[i])
-	while packed.size() < 160:
+	while packed.size() < HeistConfig.MAX_POLY_POINTS:
 		packed.append(Vector2.ZERO)
 	shader_mat.set_shader_parameter("poly", packed)
 	shader_mat.set_shader_parameter("poly_count", count)

@@ -316,7 +316,9 @@ const CONTROLS_HEIST := "WASD Move - Shift Sneak - Hold E Crack - 1 Smoke - 2 EM
 
 # Blueprint fog of war
 const VISION_RADIUS := 270.0
-const VISION_RAY_STEP_DEG := 3.0
+const VISION_RAY_STEP_DEG := 5.0
+const MAX_POLY_POINTS := 512
+const VISION_ANGLE_EPSILON := 0.004
 const FOG_EDGE_FADE := 12.0
 const SCOUTED_OPACITY := 0.6
 const COLOR_FOG := Color(0.05, 0.10, 0.20, 0.62)
