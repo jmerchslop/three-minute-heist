@@ -171,8 +171,13 @@ func test_floor_counts_and_guards_stay() -> void:
 func test_floor3_restricted_buffer() -> void:
 	await load_main()
 	main.show_floor_now(3)
-	var landing: Vector2 = main.current_layout.get("landing_buffer", Vector2.ZERO)
-	_check(not main.map.is_restricted(landing), "Floor 3 landing buffer is public")
+	var down_stair: Dictionary = {}
+	for stair in main.current_layout.get("stairs", []):
+		if str(stair["dir"]) == "down":
+			down_stair = stair
+	_check(not down_stair.is_empty(), "Floor 3 has a DOWN stair")
+	_check(not main.map.is_restricted(down_stair["pos"]), "Floor 3 DOWN stair is public")
+	_check(not main.map.is_restricted(down_stair["pos"] + Vector2(60.0, 0.0)), "Floor 3 landing buffer stays public 60 px from the stairs")
 	_check(main.map.is_restricted(Vector2(640.0, 340.0)), "Floor 3 is restricted outside the landing buffer")
 
 

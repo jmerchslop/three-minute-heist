@@ -1648,7 +1648,7 @@ func _build_floor_states(job_number: int) -> void:
 		if floor_n >= 3:
 			for stair in layout.get("stairs", []):
 				if str(stair["dir"]) == "down":
-					layout["landing_buffer"] = stair["landing"]
+					layout["landing_buffer"] = stair["pos"]
 		floor_states.append({
 			"layout": layout,
 			"opened": [],

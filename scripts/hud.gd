@@ -3,6 +3,7 @@ extends CanvasLayer
 ## On-screen labels, countdown, banners, gadget slots, and result text.
 
 var job_label: Label
+var job_pill: ColorRect
 var phase_label: Label
 var bag_label: Label
 var countdown_label: Label
@@ -48,7 +49,9 @@ func _ready() -> void:
 	overlay.color = Color(0.7, 0.05, 0.05, 0.0)
 	add_child(overlay)
 
-	job_label = _make_label(Vector2(16.0, 12.0), 18, Color(0.08, 0.12, 0.18))
+	job_pill = _make_pill(Vector2(8.0, 8.0), Vector2(268.0, 26.0), Color(0.06, 0.08, 0.12, 0.82))
+	job_label = _make_label(Vector2(16.0, 12.0), 16, Color(0.96, 0.97, 0.94))
+	job_label.size = Vector2(252.0, 22.0)
 	phase_label = _make_label(Vector2(280.0, 12.0), 20, Color(0.08, 0.12, 0.18))
 	phase_label.visible = false
 	bag_pill = _make_pill(Vector2(968.0, 8.0), Vector2(300.0, 26.0), Color(0.06, 0.08, 0.12, 0.82))
@@ -160,6 +163,8 @@ func tick_hud(delta: float) -> void:
 		_lights.queue_redraw()
 	if _gadgets:
 		_gadgets.queue_redraw()
+	if job_pill:
+		job_pill.visible = job_label.text != ""
 	if bag_pill:
 		bag_pill.visible = bag_label.text != ""
 	if controls_pill:

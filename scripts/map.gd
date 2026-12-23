@@ -145,6 +145,18 @@ func _draw_restricted_zones() -> void:
 		_draw_hatch(rect)
 		draw_rect(rect, HeistConfig.COLOR_RESTRICTED_EDGE, false, 2.0)
 		draw_string(font, rect.position + Vector2(10.0, 22.0), "RESTRICTED", HORIZONTAL_ALIGNMENT_LEFT, -1, 14, HeistConfig.COLOR_RESTRICTED_EDGE)
+	_draw_landing_buffer()
+
+
+func _draw_landing_buffer() -> void:
+	if int(layout.get("floor", 1)) < 3:
+		return
+	var landing: Vector2 = layout.get("landing_buffer", Vector2.ZERO)
+	if landing == Vector2.ZERO:
+		return
+	var radius := HeistConfig.STAIR_LANDING_BUFFER
+	draw_circle(landing, radius, Color(0.55, 0.78, 0.92, 0.16))
+	draw_arc(landing, radius, 0.0, TAU, 48, Color(0.62, 0.82, 0.95, 0.85), 2.0)
 
 
 func _draw_hatch(rect: Rect2) -> void:

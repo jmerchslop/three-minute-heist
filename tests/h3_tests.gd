@@ -109,9 +109,9 @@ func test_camera_sweep_walls_and_detection() -> void:
 
 	# Same fill times as guards.
 	_freeze_all()
-	camera.global_position = Vector2(200.0, 200.0)
+	camera.global_position = Vector2(360.0, 320.0)
 	camera.facing = Vector2.RIGHT
-	main.player.global_position = Vector2(280.0, 200.0)
+	main.player.global_position = Vector2(440.0, 320.0)
 	main.player.sneaking = false
 	Input.action_release("sneak")
 	await _wait_physics()
@@ -135,9 +135,9 @@ func test_camera_alarm_and_bust() -> void:
 	main.show_floor_now(3)
 	_freeze_all()
 	var camera = main.cameras[0]
-	camera.global_position = Vector2(200.0, 200.0)
+	camera.global_position = Vector2(360.0, 320.0)
 	camera.facing = Vector2.RIGHT
-	main.player.global_position = Vector2(280.0, 200.0)
+	main.player.global_position = Vector2(440.0, 320.0)
 	await _wait_physics()
 	await _simulate_seconds(HeistConfig.DETECT_FILL_TIME + 0.05)
 	_check(main.get_phase_name() == "ALARM", "full camera detection in prep starts the alarm")
