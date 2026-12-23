@@ -59,21 +59,21 @@ func _ready() -> void:
 	job_label.size = Vector2(252.0, 22.0)
 	phase_label = _make_label(Vector2(280.0, 12.0), 20, Color(0.08, 0.12, 0.18))
 	phase_label.visible = false
-	bag_pill = _make_pill(Vector2(968.0, 8.0), Vector2(300.0, 26.0), Color(0.06, 0.08, 0.12, 0.82))
+	bag_pill = _make_pill(Vector2(968.0, 40.0), Vector2(300.0, 28.0), Color(0.06, 0.08, 0.12, 0.82))
 	bag_icon = TextureRect.new()
-	bag_icon.position = Vector2(974.0, 9.0)
+	bag_icon.position = Vector2(974.0, 42.0)
 	bag_icon.size = ArtPack.SIZE_BAG_HUD
 	bag_icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	bag_icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	bag_icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	bag_icon.texture = ArtPack.BAG_STANDARD
 	add_child(bag_icon)
-	bag_label = _make_label(Vector2(1000.0, 12.0), 18, Color(0.96, 0.97, 0.94))
+	bag_label = _make_label(Vector2(1000.0, 44.0), 18, Color(0.96, 0.97, 0.94))
 	bag_label.size = Vector2(260.0, 24.0)
 	bag_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	overload_pill = _make_pill(Vector2(900.0, 38.0), Vector2(360.0, 22.0), Color(0.18, 0.12, 0.02, 0.92))
+	overload_pill = _make_pill(Vector2(900.0, 72.0), Vector2(360.0, 22.0), Color(0.18, 0.12, 0.02, 0.92))
 	overload_pill.visible = false
-	overload_badge = _make_label(Vector2(908.0, 39.0), 13, HeistConfig.COLOR_OVERLOAD)
+	overload_badge = _make_label(Vector2(908.0, 73.0), 13, HeistConfig.COLOR_OVERLOAD)
 	overload_badge.size = Vector2(344.0, 20.0)
 	overload_badge.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	overload_badge.visible = false
@@ -114,7 +114,7 @@ func _ready() -> void:
 	floor_banner.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	floor_banner.visible = false
 	vault_note = TextureRect.new()
-	vault_note.position = Vector2(1112.0, 64.0)
+	vault_note.position = Vector2(1112.0, 98.0)
 	vault_note.size = ArtPack.SIZE_CODE_NOTE
 	vault_note.texture = ArtPack.VAULT_CODE_NOTE
 	vault_note.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
@@ -122,7 +122,7 @@ func _ready() -> void:
 	vault_note.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(vault_note)
 	vault_pill = vault_note
-	vault_tracker = _make_label(Vector2(1118.0, 80.0), 13, Color(0.12, 0.08, 0.04))
+	vault_tracker = _make_label(Vector2(1118.0, 114.0), 13, Color(0.12, 0.08, 0.04))
 	vault_tracker.size = Vector2(148.0, 22.0)
 	vault_tracker.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	vault_tracker.text = "VAULT: _ - _ - _"
@@ -467,6 +467,22 @@ func set_bag_tier(tier: int) -> void:
 
 func bag_icon_texture() -> Texture2D:
 	return bag_icon.texture if bag_icon else null
+
+
+func bag_icon_rect() -> Rect2:
+	return Rect2(bag_icon.position, bag_icon.size)
+
+
+func bag_counter_rect() -> Rect2:
+	return Rect2(bag_pill.position, bag_pill.size)
+
+
+func phase_banner_rect() -> Rect2:
+	return Rect2(banner_pill.position, banner_pill.size)
+
+
+func vault_note_rect() -> Rect2:
+	return Rect2(vault_note.position, vault_note.size)
 
 
 func vault_note_texture() -> Texture2D:

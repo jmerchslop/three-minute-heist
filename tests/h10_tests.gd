@@ -72,6 +72,7 @@ func _initialize() -> void:
 func _run_all() -> void:
 	test_pack2_textures_load()
 	test_pack1_textures_still_load()
+	await test_hud_and_keypad_layout()
 	await test_vault_clue_keypad_and_tracker()
 	await test_stairs_bags_loot_and_bundle()
 	await test_shortcuts_gadgets_and_shop()
@@ -94,6 +95,31 @@ func test_pack1_textures_still_load() -> void:
 	for file_name in PACK1_FILES:
 		var texture: Texture2D = load("res://assets/sprites/%s" % file_name)
 		_check(texture != null, "Pack 1 %s still loads" % file_name)
+
+
+func test_hud_and_keypad_layout() -> void:
+	await load_main()
+	var banner: Rect2 = main.hud.phase_banner_rect()
+	var icon: Rect2 = main.hud.bag_icon_rect()
+	var bag: Rect2 = main.hud.bag_counter_rect()
+	var note: Rect2 = main.hud.vault_note_rect()
+	_check(not banner.intersects(icon), "bag icon does not overlap the phase banner")
+	_check(not banner.intersects(bag), "bag counter does not overlap the phase banner")
+	_check(not bag.intersects(note), "bag counter does not overlap the vault tracker")
+	_check(icon.position.x >= 0.0 and icon.end.x <= HeistConfig.VIEW_WIDTH, "bag icon stays on screen")
+	main.show_floor_now(3)
+	main.mask_up()
+	main.player.global_position = main.grand_vault.global_position
+	main._try_open_keypad()
+	var panel: Rect2 = main.keypad.panel_rect()
+	# The panel art is opaque only through y=417, so controls must stay above that edge.
+	var visible_panel := Rect2(0.0, 0.0, panel.size.x, 417.0)
+	for rect in main.keypad.control_rects():
+		_check(panel.encloses(rect), "keypad control %s stays inside the panel" % rect)
+		if rect.size == panel.size:
+			continue
+		_check(visible_panel.encloses(rect), "keypad control %s stays inside the panel art" % rect)
+	main.close_keypad()
 
 
 func test_vault_clue_keypad_and_tracker() -> void:

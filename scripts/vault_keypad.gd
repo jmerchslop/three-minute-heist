@@ -82,6 +82,19 @@ func panel_texture() -> Texture2D:
 	return panel_art.texture if panel_art else null
 
 
+func panel_rect() -> Rect2:
+	return Rect2(Vector2.ZERO, panel.size)
+
+
+func control_rects() -> Array[Rect2]:
+	var rects: Array[Rect2] = []
+	for child in panel.get_children():
+		if child is Control:
+			var control := child as Control
+			rects.append(Rect2(control.position, control.size))
+	return rects
+
+
 func display_texture() -> Texture2D:
 	return display_art.texture if display_art else null
 
@@ -118,6 +131,7 @@ func _build() -> void:
 	panel.position = PANEL_POS
 	panel.size = ArtPack.SIZE_KEYPAD_PANEL
 	panel.mouse_filter = Control.MOUSE_FILTER_STOP
+	panel.clip_contents = true
 	add_child(panel)
 
 	panel_art = TextureRect.new()
@@ -128,30 +142,30 @@ func _build() -> void:
 	panel_art.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	panel.add_child(panel_art)
 
-	var title := _label(Vector2(20.0, 18.0), 24, HeistConfig.COLOR_VAULT_TRIM)
+	var title := _label(Vector2(20.0, 12.0), 24, HeistConfig.COLOR_VAULT_TRIM)
 	title.text = "GRAND VAULT"
-	title.size = Vector2(320.0, 30.0)
+	title.size = Vector2(320.0, 28.0)
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	known_label = _label(Vector2(20.0, 50.0), 16, Color(0.95, 0.82, 0.40))
-	known_label.size = Vector2(320.0, 22.0)
+	known_label = _label(Vector2(20.0, 38.0), 16, Color(0.95, 0.82, 0.40))
+	known_label.size = Vector2(320.0, 18.0)
 	known_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 
 	display_art = TextureRect.new()
 	display_art.texture = ArtPack.KEYPAD_DISPLAY
-	display_art.position = Vector2(80.0, 78.0)
+	display_art.position = Vector2(80.0, 56.0)
 	display_art.size = ArtPack.SIZE_KEYPAD_DISPLAY
 	display_art.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	display_art.stretch_mode = TextureRect.STRETCH_SCALE
 	display_art.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	panel.add_child(display_art)
 	for i in 3:
-		var digit := _label(Vector2(80.0 + SLOT_CENTERS[i] - 16.0, 90.0), 28, Color(0.96, 0.97, 0.94))
+		var digit := _label(Vector2(80.0 + SLOT_CENTERS[i] - 16.0, 68.0), 28, Color(0.96, 0.97, 0.94))
 		digit.size = Vector2(32.0, 40.0)
 		digit.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		digit_labels.append(digit)
 
-	status_label = _label(Vector2(16.0, 146.0), 14, HeistConfig.COLOR_KEYPAD_BAD)
-	status_label.size = Vector2(328.0, 20.0)
+	status_label = _label(Vector2(16.0, 122.0), 14, HeistConfig.COLOR_KEYPAD_BAD)
+	status_label.size = Vector2(328.0, 16.0)
 	status_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 
 	var keys := [
@@ -161,14 +175,14 @@ func _build() -> void:
 	]
 	for row in keys.size():
 		for col in 3:
-			_digit_button(keys[row][col], Vector2(36.0 + col * 108.0, 156.0 + row * 56.0))
-	_text_button("CLR", Vector2(36.0, 324.0), func(): clear_pressed.emit())
-	_digit_button(0, Vector2(144.0, 324.0))
-	_text_button("ENTER", Vector2(252.0, 324.0), func(): enter_pressed.emit())
-	_text_button("CLOSE", Vector2(20.0, 380.0), func(): close_pressed.emit())
-	var hint := _label(Vector2(100.0, 400.0), 11, Color(0.75, 0.82, 0.90))
+			_digit_button(keys[row][col], Vector2(36.0 + col * 108.0, 140.0 + row * 48.0))
+	_text_button("CLR", Vector2(36.0, 284.0), func(): clear_pressed.emit())
+	_digit_button(0, Vector2(144.0, 284.0))
+	_text_button("ENTER", Vector2(252.0, 284.0), func(): enter_pressed.emit())
+	_text_button("CLOSE", Vector2(144.0, 334.0), func(): close_pressed.emit())
+	var hint := _label(Vector2(20.0, 386.0), 11, Color(0.75, 0.82, 0.90))
 	hint.text = "0-9 Type - ENTER Confirm - ESC Close"
-	hint.size = Vector2(240.0, 16.0)
+	hint.size = Vector2(320.0, 16.0)
 	hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 
 
@@ -180,7 +194,7 @@ func _text_button(text: String, pos: Vector2, callback: Callable) -> void:
 	var button := Button.new()
 	button.text = text
 	button.position = pos
-	button.size = ArtPack.SIZE_KEYPAD_BUTTON
+	button.size = Vector2(72.0, 46.0)
 	button.focus_mode = Control.FOCUS_NONE
 	_style_button(button)
 	button.pressed.connect(callback)
