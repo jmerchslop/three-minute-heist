@@ -13,8 +13,9 @@ const SLOT_CENTERS := [42.0, 100.0, 157.0]
 var panel: Control
 var panel_art: TextureRect
 var display_art: TextureRect
-var known_label: Label
 var status_label: Label
+var code_note: TextureRect
+var code_note_label: Label
 var digit_labels: Array[Label] = []
 var buttons: Array[Button] = []
 var entry: String = ""
@@ -29,14 +30,15 @@ func _ready() -> void:
 	_build()
 
 
-func open_keypad(known: String) -> void:
+func open_keypad(note_text: String) -> void:
 	visible = true
 	entry = ""
 	status_label.text = ""
-	known_label.text = "KNOWN: %s" % known
+	code_note_label.text = note_text
 	_refresh_entry()
 	panel.modulate = Color.WHITE
 	panel.position = PANEL_POS
+	_place_code_note()
 
 
 func close_keypad() -> void:
@@ -44,8 +46,16 @@ func close_keypad() -> void:
 	entry = ""
 
 
-func set_known(known: String) -> void:
-	known_label.text = "KNOWN: %s" % known
+func code_note_text() -> String:
+	return code_note_label.text if code_note_label else ""
+
+
+func code_note_texture() -> Texture2D:
+	return code_note.texture if code_note else null
+
+
+func has_known_line() -> bool:
+	return false
 
 
 func type_digit(digit: int) -> void:
@@ -146,10 +156,6 @@ func _build() -> void:
 	title.text = "GRAND VAULT"
 	title.size = Vector2(320.0, 28.0)
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	known_label = _label(Vector2(20.0, 38.0), 16, Color(0.95, 0.82, 0.40))
-	known_label.size = Vector2(320.0, 18.0)
-	known_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-
 	display_art = TextureRect.new()
 	display_art.texture = ArtPack.KEYPAD_DISPLAY
 	display_art.position = Vector2(80.0, 56.0)
@@ -184,6 +190,34 @@ func _build() -> void:
 	hint.text = "0-9 Type - ENTER Confirm - ESC Close"
 	hint.size = Vector2(320.0, 16.0)
 	hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+
+	code_note = TextureRect.new()
+	code_note.texture = ArtPack.VAULT_CODE_NOTE
+	code_note.size = HeistConfig.VAULT_NOTE_SIZE
+	code_note.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	code_note.stretch_mode = TextureRect.STRETCH_SCALE
+	code_note.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(code_note)
+	code_note_label = Label.new()
+	code_note_label.size = HeistConfig.VAULT_NOTE_SIZE
+	code_note_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	code_note_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	code_note_label.add_theme_font_size_override("font_size", HeistConfig.KEYPAD_NOTE_FONT)
+	code_note_label.add_theme_color_override("font_color", Color(0.12, 0.08, 0.04))
+	code_note_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	code_note.add_child(code_note_label)
+	_place_code_note()
+
+
+func _place_code_note() -> void:
+	if code_note == null:
+		return
+	var note_x := PANEL_POS.x + (ArtPack.SIZE_KEYPAD_PANEL.x - HeistConfig.VAULT_NOTE_SIZE.x) * 0.5
+	var above_y := PANEL_POS.y - HeistConfig.VAULT_NOTE_SIZE.y - HeistConfig.VAULT_NOTE_GAP
+	if above_y >= 0.0:
+		code_note.position = Vector2(note_x, above_y)
+	else:
+		code_note.position = Vector2(note_x, PANEL_POS.y + ArtPack.SIZE_KEYPAD_PANEL.y + HeistConfig.VAULT_NOTE_GAP)
 
 
 func _digit_button(digit: int, pos: Vector2) -> void:

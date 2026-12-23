@@ -122,7 +122,7 @@ func _ready() -> void:
 	vault_note.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(vault_note)
 	vault_pill = vault_note
-	vault_tracker = _make_label(Vector2(1118.0, 114.0), 13, Color(0.12, 0.08, 0.04))
+	vault_tracker = _make_label(Vector2(1118.0, 114.0), HeistConfig.HUD_VAULT_FONT, Color(0.12, 0.08, 0.04))
 	vault_tracker.size = Vector2(148.0, 22.0)
 	vault_tracker.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	vault_tracker.text = "VAULT: _ - _ - _"

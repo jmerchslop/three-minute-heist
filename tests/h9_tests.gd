@@ -65,31 +65,28 @@ func test_clue_placement_and_digits() -> void:
 	for building in [1, 2, 3]:
 		main.run_state.job_number = building
 		main.reset_heist()
-		_check(main.vault_clues.size() == 3, "Building %d has exactly 3 code clues" % building)
-		var floors := [0, 0, 0, 0]
-		var digits := {}
-		for clue in main.vault_clues:
-			floors[int(clue["floor"])] += 1
-			digits[int(clue["digit"])] = true
-			_check(_clue_is_clear(building, clue), "Building %d clue stays clear of loot, stairs, shortcuts, and the van" % building)
-		_check(floors[1] == 2 and floors[2] == 1 and floors[3] == 0, "Building %d puts 2 clues on Floor 1 and 1 on Floor 2" % building)
-		_check(digits.has(0) and digits.has(1) and digits.has(2), "Building %d clues reveal digits 1, 2, and 3" % building)
-		for clue in main.vault_clues:
-			_check(main.vault_code[int(clue["digit"])] != "", "Building %d clue matches a real code digit" % building)
+		_check(main.vault_clues.size() == 1, "Building %d has exactly 1 Vault Code Clue" % building)
+		var clue: Dictionary = main.vault_clues[0]
+		_check(_clue_is_clear(building, clue), "Building %d clue stays clear of loot, stairs, shortcuts, and the van" % building)
+		_check(int(clue["floor"]) == 1 or int(clue["floor"]) == 2, "Building %d puts its Vault Code Clue on Floor 1 or Floor 2" % building)
+		_check(int(clue["floor"]) != 3, "Building %d has no Vault Code Clue on Floor 3" % building)
+		main.show_floor_now(int(clue["floor"]))
+		main.player.global_position = clue["pos"]
+		_check(main._try_read_clue(), "Building %d clue can be read" % building)
+		_check(main.code_found and main._vault_tracker_text() == "VAULT CODE: %s" % VaultCode.format_code(main.vault_code), "Building %d clue reveals the full vault code" % building)
 
 
 func test_reading_clues_and_tracker() -> void:
 	await load_main()
-	_check(main._vault_tracker_text() == "VAULT: _ - _ - _", "tracker starts empty")
+	_check(main._vault_tracker_text() == "VAULT CODE: ???", "HUD note starts as VAULT CODE: ???")
 	var clue: Dictionary = main.vault_clues[0]
+	main.show_floor_now(int(clue["floor"]))
 	main.player.global_position = clue["pos"]
 	_check(main._try_read_clue(), "a clue can be read during CASING")
 	_check(main.get_phase_name() == "CASING", "reading a clue does not start the alarm")
-	var digit := int(clue["digit"])
-	_check(main._vault_tracker_text().contains(main.vault_code[digit]), "tracker fills the read digit")
+	_check(main._vault_tracker_text() == "VAULT CODE: %s" % VaultCode.format_code(main.vault_code), "HUD note shows the full code after the clue is read")
 	main.mask_up()
-	var second: Dictionary = main.vault_clues[1]
-	main.player.global_position = second["pos"]
+	main.player.global_position = clue["pos"]
 	_check(main._try_read_clue(), "a clue can be read when criminal")
 	_check(not main.alarm_started, "reading a clue while criminal does not start the alarm")
 
@@ -173,7 +170,7 @@ func test_escape_without_vault_and_restart() -> void:
 	main.reset_heist()
 	_check(main.vault_code == code, "R keeps the vault code")
 	_check(not main.vault_opened, "R closes the vault")
-	_check(main._vault_tracker_text() == "VAULT: _ - _ - _", "R resets the tracker")
+	_check(main._vault_tracker_text() == "VAULT CODE: ???", "R resets the HUD note to VAULT CODE: ???")
 	for i in main.vault_clues.size():
 		_check(not bool(main.vault_clues[i]["read"]), "R marks clues unread")
 		_check(main.vault_clues[i]["pos"] == spots[i], "R keeps the clue spots")

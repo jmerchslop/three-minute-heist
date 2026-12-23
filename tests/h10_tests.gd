@@ -125,6 +125,7 @@ func test_hud_and_keypad_layout() -> void:
 func test_vault_clue_keypad_and_tracker() -> void:
 	await load_main()
 	_check(main.hud.vault_note_texture() == ArtPack.VAULT_CODE_NOTE, "HUD vault tracker uses ui_vault_code_note")
+	main.show_floor_now(int(main.vault_clues[0]["floor"]))
 	var clue = main.clue_nodes[0]
 	_check(clue.sprite_texture() == ArtPack.CODE_CLUE, "unread code clue draws vault_code_clue")
 	clue.read = true

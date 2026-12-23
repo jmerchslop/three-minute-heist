@@ -1,7 +1,7 @@
 class_name VaultCode
 extends RefCounted
 
-## Deterministic 3-digit vault codes and clue assignments for one building.
+## Deterministic 3-digit vault codes and the one clue spot for one building.
 
 
 static func code_for(seed: int) -> String:
@@ -19,25 +19,16 @@ static func code_for(seed: int) -> String:
 	return code
 
 
-static func assign_clues(seed: int, floor1_spots: Array, floor2_spots: Array) -> Array:
+static func pick_clue(seed: int, floor1_spots: Array, floor2_spots: Array) -> Dictionary:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = seed + 17
-	var spots1: Array = floor1_spots.duplicate()
-	var spots2: Array = floor2_spots.duplicate()
-	_shuffle(spots1, rng)
-	_shuffle(spots2, rng)
-	var positions: Array = [0, 1, 2]
-	_shuffle(positions, rng)
-	return [
-		{"floor": 1, "pos": spots1[0], "digit": positions[0], "read": false},
-		{"floor": 1, "pos": spots1[1], "digit": positions[1], "read": false},
-		{"floor": 2, "pos": spots2[0], "digit": positions[2], "read": false},
-	]
+	var floor_number := 1 if rng.randi_range(0, 1) == 0 else 2
+	var spots: Array = floor1_spots if floor_number == 1 else floor2_spots
+	var index := rng.randi_range(0, spots.size() - 1)
+	return {"floor": floor_number, "pos": spots[index], "read": false}
 
 
-static func _shuffle(items: Array, rng: RandomNumberGenerator) -> void:
-	for i in range(items.size() - 1, 0, -1):
-		var j := rng.randi_range(0, i)
-		var tmp = items[i]
-		items[i] = items[j]
-		items[j] = tmp
+static func format_code(code: String) -> String:
+	if code.length() < 3:
+		return code
+	return "%s-%s-%s" % [code[0], code[1], code[2]]

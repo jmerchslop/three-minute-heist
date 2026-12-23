@@ -72,6 +72,7 @@ var vault_code: String = ""
 var vault_clues: Array = []
 var vault_opened: bool = false
 var vault_looted: bool = false
+var code_found: bool = false
 var clue_intro_shown: bool = false
 var grand_vault: Node2D
 var clue_nodes: Array = []
@@ -1141,9 +1142,9 @@ func _refresh_world_prompt() -> void:
 					text = "GO CRIMINAL [HOLD SPACE] TO CRACK VAULT"
 				else:
 					text = "[E] ENTER VAULT CODE"
-			elif clue != null and not clue.read:
+			elif clue != null:
 				anchor = clue.global_position + Vector2(-80.0, -42.0)
-				text = "[E] INSPECT CODE CLUE"
+				text = "[E] READ VAULT CODE" if clue.read else "[E] INSPECT CODE CLUE"
 	if player.mask_progress > 0.0 and phase == Phase.CASING:
 		text = "GOING CRIMINAL..."
 		anchor = player.global_position + Vector2(-60.0, -52.0)
@@ -1875,9 +1876,10 @@ func _build_vault_state(job_number: int) -> void:
 	vault_code = VaultCode.code_for(seed)
 	var floor1: Dictionary = Layouts.for_floor(job_number, 1)
 	var floor2: Dictionary = Layouts.for_floor(job_number, 2)
-	vault_clues = VaultCode.assign_clues(seed, floor1.get("clue_spots", []), floor2.get("clue_spots", []))
+	vault_clues = [VaultCode.pick_clue(seed, floor1.get("clue_spots", []), floor2.get("clue_spots", []))]
 	vault_opened = false
 	vault_looted = false
+	code_found = false
 	clue_intro_shown = false
 
 
@@ -1908,7 +1910,7 @@ func _rebuild_vault_and_clues() -> void:
 		node.set_script(load("res://scripts/code_clue.gd"))
 		add_child(node)
 		node.z_index = 1
-		node.setup(clue["pos"], int(clue["digit"]))
+		node.setup(clue["pos"])
 		node.read = bool(clue["read"])
 		if clue_nodes.size() < saved_clue_scouted.size():
 			node.scouted = bool(saved_clue_scouted[clue_nodes.size()])
@@ -1920,25 +1922,23 @@ func _vault_tracker_text() -> String:
 		return ""
 	if vault_opened:
 		return "VAULT: OPEN"
-	var parts: Array[String] = []
-	for i in 3:
-		var found := "_"
-		for clue in vault_clues:
-			if bool(clue["read"]) and int(clue["digit"]) == i:
-				found = vault_code[i]
-		parts.append(found)
-	return "VAULT: %s - %s - %s" % [parts[0], parts[1], parts[2]]
+	if code_found:
+		return "VAULT CODE: %s" % VaultCode.format_code(vault_code)
+	return "VAULT CODE: ???"
 
 
-func _vault_known_text() -> String:
-	return _vault_tracker_text().trim_prefix("VAULT: ")
+func _keypad_note_text() -> String:
+	if _clue_was_read():
+		return "VAULT CODE: %s" % VaultCode.format_code(vault_code)
+	return "CODE UNKNOWN"
+
+
+func _clue_was_read() -> bool:
+	return vault_clues.size() == 1 and bool(vault_clues[0]["read"])
 
 
 func _vault_code_complete() -> bool:
-	for clue in vault_clues:
-		if not bool(clue["read"]):
-			return false
-	return vault_clues.size() == 3
+	return code_found or vault_opened
 
 
 func _near_vault() -> bool:
@@ -1968,9 +1968,9 @@ func _try_read_clue() -> bool:
 		if int(data["floor"]) == floor_number and Vector2(data["pos"]).distance_to(clue.global_position) < 1.0:
 			data["read"] = true
 			clue.read = true
+			code_found = true
 			clue.queue_redraw()
-			var digit := int(data["digit"])
-			_queue_toast("CODE CLUE FOUND: DIGIT %d IS %s" % [digit + 1, vault_code[digit]], HeistConfig.CLUE_TOAST_TIME)
+			_queue_toast("VAULT CODE FOUND: %s" % VaultCode.format_code(vault_code), HeistConfig.CLUE_TOAST_TIME)
 			return true
 	return false
 
@@ -1979,7 +1979,7 @@ func _try_open_keypad() -> bool:
 	if phase == Phase.CASING or not _near_vault():
 		return false
 	keypad_open = true
-	keypad.open_keypad(_vault_known_text())
+	keypad.open_keypad(_keypad_note_text())
 	return true
 
 
@@ -2048,6 +2048,7 @@ func _digit_from_key(key: InputEventKey) -> int:
 func _crack_vault() -> void:
 	close_keypad()
 	vault_opened = true
+	code_found = true
 	if grand_vault:
 		grand_vault.opened = true
 		grand_vault.queue_redraw()
