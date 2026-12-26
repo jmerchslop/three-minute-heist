@@ -716,9 +716,8 @@ func _update_interact(delta: float, playing: bool) -> void:
 	if phase == Phase.CASING:
 		_cancel_holds()
 	if Input.is_action_just_pressed("interact"):
-		if not _try_use_stairs():
-			_try_read_clue()
-		return
+		if _try_use_stairs() or _try_read_clue():
+			return
 	if not _heist_live():
 		_cancel_holds()
 		return
