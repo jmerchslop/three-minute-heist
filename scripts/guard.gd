@@ -17,6 +17,13 @@ var calm_cone: bool = false
 var investigate_pos: Vector2 = Vector2.ZERO
 var investigate_left: float = 0.0
 var investigating: bool = false
+var nav: GuardNav = null
+var path: PackedVector2Array = PackedVector2Array()
+var path_goal: Vector2 = Vector2.ZERO
+var path_index: int = 0
+var stuck_time: float = 0.0
+var stuck_rebuilt: bool = false
+var last_move_pos: Vector2 = Vector2.ZERO
 
 
 func setup(patrol: Array, p_watch_safe: Vector2, p_patrol_speed: float = HeistConfig.GUARD_SPEED) -> void:
@@ -45,7 +52,17 @@ func reset_guard() -> void:
 	velocity = Vector2.ZERO
 	investigating = false
 	investigate_left = 0.0
+	clear_path()
+	stuck_time = 0.0
+	stuck_rebuilt = false
+	last_move_pos = global_position
+	_nudge_out_of_walls()
 	queue_redraw()
+
+
+func _nudge_out_of_walls() -> void:
+	if nav != null and nav.body_overlaps_wall(global_position):
+		global_position = nav.closest_fit(global_position)
 
 
 func set_alarm_mode(enabled: bool) -> void:
@@ -67,11 +84,27 @@ func investigate(pos: Vector2) -> void:
 	investigating = true
 	investigate_pos = pos
 	investigate_left = 0.0
+	clear_path()
+	stuck_time = 0.0
+	stuck_rebuilt = false
+
+
+func set_nav(next_nav: GuardNav) -> void:
+	nav = next_nav
+	clear_path()
+	_nudge_out_of_walls()
+
+
+func clear_path() -> void:
+	path = PackedVector2Array()
+	path_goal = Vector2.ZERO
+	path_index = 0
 
 
 func tick_patrol(delta: float) -> void:
 	if frozen or waypoints.is_empty():
 		velocity = Vector2.ZERO
+		stuck_time = 0.0
 		queue_redraw()
 		return
 	if investigating:
@@ -86,43 +119,37 @@ func tick_patrol(delta: float) -> void:
 			if to_safe.length() > 0.0:
 				facing = to_safe.normalized()
 		velocity = Vector2.ZERO
+		stuck_time = 0.0
+		last_move_pos = global_position
 		move_and_slide()
 		queue_redraw()
 		return
 
 	var target_index := (waypoint_index + 1) % waypoints.size()
 	var target: Vector2 = waypoints[target_index]["pos"]
-	var to_target := target - global_position
-	var distance := to_target.length()
-	var speed := current_speed()
-	if distance <= maxf(2.0, speed * delta):
-		global_position = target
-		waypoint_index = target_index
-		var arrived: Dictionary = waypoints[waypoint_index]
-		current_pause_duration = float(arrived.get("pause", HeistConfig.GUARD_WAYPOINT_PAUSE))
-		pause_left = current_pause_duration
-		if bool(arrived.get("watch", false)):
-			var look := watch_safe_pos - global_position
-			if look.length() > 0.0:
-				facing = look.normalized()
-		velocity = Vector2.ZERO
+	if _has_arrived(target, current_speed() * delta):
+		_arrive_at_waypoint(target_index)
 	else:
-		facing = to_target.normalized()
-		velocity = facing * speed
+		_walk_toward(target, delta)
+		_check_stuck(delta, true)
 	move_and_slide()
 	queue_redraw()
 
 
 func _tick_investigate(delta: float) -> void:
-	var to_target := investigate_pos - global_position
-	if investigate_left <= 0.0 and to_target.length() > 8.0:
-		facing = to_target.normalized()
-		velocity = facing * current_speed()
+	var stand := _stand_point(investigate_pos)
+	var arrive := 8.0 if _can_stand(investigate_pos) else 12.0
+	if investigate_left <= 0.0 and global_position.distance_to(stand) > arrive:
+		_walk_toward(investigate_pos, delta)
+		_check_stuck(delta, false)
 		move_and_slide()
 		queue_redraw()
 		return
 	if investigate_left <= 0.0:
 		investigate_left = HeistConfig.GUARD_INVESTIGATE_TIME
+		clear_path()
+		stuck_time = 0.0
+		stuck_rebuilt = false
 	investigate_left = maxf(0.0, investigate_left - delta)
 	facing = Vector2.RIGHT.rotated((HeistConfig.GUARD_INVESTIGATE_TIME - investigate_left) * 2.4)
 	velocity = Vector2.ZERO
@@ -130,6 +157,113 @@ func _tick_investigate(delta: float) -> void:
 	queue_redraw()
 	if investigate_left <= 0.0:
 		investigating = false
+
+
+func _arrive_at_waypoint(target_index: int) -> void:
+	var target: Vector2 = waypoints[target_index]["pos"]
+	if _can_stand(target):
+		global_position = target
+	waypoint_index = target_index
+	var arrived: Dictionary = waypoints[waypoint_index]
+	current_pause_duration = float(arrived.get("pause", HeistConfig.GUARD_WAYPOINT_PAUSE))
+	pause_left = current_pause_duration
+	if bool(arrived.get("watch", false)):
+		var look := watch_safe_pos - global_position
+		if look.length() > 0.0:
+			facing = look.normalized()
+	velocity = Vector2.ZERO
+	clear_path()
+	stuck_time = 0.0
+	stuck_rebuilt = false
+
+
+func _has_arrived(target: Vector2, step: float) -> bool:
+	if _can_stand(target):
+		return global_position.distance_to(target) <= maxf(2.0, step)
+	var stand := _stand_point(target)
+	if global_position.distance_to(stand) <= maxf(2.0, step):
+		return true
+	return path_index >= path.size() and path.size() > 0 and global_position.distance_to(stand) <= 12.0
+
+
+func _walk_toward(goal: Vector2, delta: float) -> void:
+	var stand := _stand_point(goal)
+	var next := stand
+	if nav != null and not nav.segment_clear(global_position, stand):
+		_ensure_path(stand)
+		next = _next_path_point(stand)
+	var to_next := next - global_position
+	if to_next.length() <= 0.001:
+		velocity = Vector2.ZERO
+		return
+	facing = to_next.normalized()
+	velocity = facing * current_speed()
+
+
+func _ensure_path(stand: Vector2) -> void:
+	if nav == null:
+		return
+	if path.size() > 0 and path_goal.distance_to(stand) <= 1.0:
+		return
+	path = nav.path_between(global_position, stand)
+	path_goal = stand
+	path_index = 0
+	_skip_reached_points()
+
+
+func _next_path_point(stand: Vector2) -> Vector2:
+	if path.is_empty():
+		return stand
+	_skip_reached_points()
+	var farthest := path_index
+	for i in range(path_index, path.size()):
+		if nav != null and nav.segment_clear(global_position, path[i]):
+			farthest = i
+		else:
+			break
+	path_index = farthest
+	if path_index < path.size():
+		return path[path_index]
+	return stand
+
+
+func _skip_reached_points() -> void:
+	while path_index < path.size() and global_position.distance_to(path[path_index]) <= 6.0:
+		path_index += 1
+
+
+func _check_stuck(delta: float, patrol: bool) -> void:
+	if global_position.distance_to(last_move_pos) > 1.0:
+		stuck_time = 0.0
+		stuck_rebuilt = false
+		last_move_pos = global_position
+		return
+	stuck_time += delta
+	if stuck_time < 2.0:
+		return
+	if not stuck_rebuilt:
+		clear_path()
+		stuck_rebuilt = true
+		stuck_time = 0.0
+		return
+	stuck_time = 0.0
+	stuck_rebuilt = false
+	clear_path()
+	if patrol and not waypoints.is_empty():
+		waypoint_index = (waypoint_index + 1) % waypoints.size()
+	elif investigating:
+		investigating = false
+		investigate_left = 0.0
+
+
+func _stand_point(goal: Vector2) -> Vector2:
+	if nav == null or nav.body_fits(goal):
+		return goal
+	return nav.closest_fit(goal)
+
+
+func _can_stand(goal: Vector2) -> bool:
+	return nav == null or nav.body_fits(goal)
 
 
 func can_see(target: Node2D) -> bool:

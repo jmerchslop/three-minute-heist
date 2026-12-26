@@ -32,6 +32,7 @@ var last_take: int = 0
 var paused: bool = false
 var containers: Array = []
 var guards: Array = []
+var guard_nav: GuardNav = null
 var cameras: Array = []
 var smoke_clouds: Array = []
 var emp_ring_left: float = 0.0
@@ -641,6 +642,7 @@ func _reset_guards() -> void:
 	var patrols: Array = current_layout["patrols"]
 	for i in guards.size():
 		guards[i].setup(patrols[i], current_layout["high_watch"], speed)
+		guards[i].set_nav(guard_nav)
 		guards[i].set_alarm_mode(false)
 		guards[i].set_detection_tint(0.0)
 
@@ -670,6 +672,7 @@ func _rebuild_guards() -> void:
 		guard.set_script(load("res://scripts/guard.gd"))
 		guards_root.add_child(guard)
 		guard.setup(patrols[i], current_layout["high_watch"], speed)
+		guard.set_nav(guard_nav)
 		guard.player_ref = player
 		guards.append(guard)
 
@@ -1472,6 +1475,7 @@ func _finish_shortcut(shortcut: Node2D) -> void:
 	shortcut_hold_target = null
 	if shortcut.kind == "latch":
 		shortcut.mark_used()
+		_rebuild_guard_nav()
 		_queue_toast(HeistConfig.TOAST_LATCH_OPEN, HeistConfig.LATCH_TOAST_TIME)
 	elif shortcut.kind == "breaker":
 		shortcut.mark_used()
@@ -1879,6 +1883,19 @@ func _show_floor(floor_n: int, restore: bool) -> void:
 		for camera in cameras:
 			camera.set_alarm_mode(true)
 	_apply_lens()
+	_rebuild_guard_nav()
+
+
+func _rebuild_guard_nav() -> void:
+	if guard_nav == null:
+		guard_nav = GuardNav.new()
+	var latch_rect: Variant = null
+	if latch_is_blocking():
+		var half := HeistConfig.LATCH_SIZE * 0.5
+		latch_rect = Rect2(HeistConfig.LATCH_POS - half, HeistConfig.LATCH_SIZE)
+	guard_nav.build(map.get_wall_rects(), latch_rect)
+	for guard in guards:
+		guard.set_nav(guard_nav)
 
 
 func _rebuild_props() -> void:
