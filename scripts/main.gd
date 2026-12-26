@@ -1,0 +1,2140 @@
+extends Node2D
+
+## Owns heist phase, casing, mask-up, alarm, countdown, cracking, results, cameras, and gadgets.
+
+enum Phase { CASING, MASKED_UP, ALARM, ESCAPED, BUSTED, SHOP, RUN_COMPLETE }
+
+@onready var map: Node2D = $Map
+@onready var containers_root: Node2D = $Containers
+@onready var guards_root: Node2D = $Guards
+@onready var cameras_root: Node2D = $Cameras
+@onready var effects_root: Node2D = $Effects
+@onready var player: CharacterBody2D = $Player
+@onready var van: Area2D = $Van
+@onready var hud: CanvasLayer = $HUD
+@onready var pause_layer: CanvasLayer = $PauseLayer
+@onready var run_state: RunState = $RunState
+@onready var van_shop: CanvasLayer = $VanShop
+
+var phase: Phase = Phase.CASING
+var alarm_started: bool = false
+var countdown: float = 0.0
+var countdown_running: bool = false
+var countdown_pause_left: float = 0.0
+var banner_left: float = 0.0
+var bag_full_left: float = 0.0
+var grab_loot_left: float = 0.0
+var casing_prompt_left: float = 0.0
+var casing_prompt_text: String = ""
+var escape_banner_left: float = 0.0
+var going_criminal_left: float = 0.0
+var last_take: int = 0
+var paused: bool = false
+var containers: Array = []
+var guards: Array = []
+var cameras: Array = []
+var smoke_clouds: Array = []
+var emp_ring_left: float = 0.0
+var emp_ring_radius: float = 0.0
+var current_layout: Dictionary = {}
+var boot_ok: bool = false
+var mask_hold: float = 0.0
+var clue_seen: Dictionary = {}
+var toast_queue: Array = []
+var toast_left: float = 0.0
+var cash_pops: Array = []
+var fx_overlay: Node2D
+var fog: CanvasLayer
+var scouted: Dictionary = {}
+var memory_layer: Node2D
+var wall_layer: Node2D
+var props_root: Node2D
+var prop_fog: CanvasLayer
+var shortcuts_root: Node2D
+var drops_root: Node2D
+var shortcuts: Array = []
+var dropped_items: Array = []
+var cameras_disabled: bool = false
+var vent_cooldown_left: float = 0.0
+var last_greed_bonus: int = 0
+var shortcut_hold_target: Node2D = null
+var floor_number: int = 1
+var floor_states: Array = []
+var stairs_root: Node2D
+var stair_nodes: Array = []
+var stair_fade: ColorRect
+var stair_fade_layer: CanvasLayer
+var stair_phase: String = ""
+var stair_fade_left: float = 0.0
+var stair_pending: Dictionary = {}
+var stair_cooldown_left: float = 0.0
+var arrival_grace_left: float = 0.0
+var floor_banner_left: float = 0.0
+var vault_code: String = ""
+var vault_clues: Array = []
+var vault_opened: bool = false
+var vault_looted: bool = false
+var code_found: bool = false
+var clue_intro_shown: bool = false
+var grand_vault: Node2D
+var clue_nodes: Array = []
+var keypad: CanvasLayer
+var keypad_open: bool = false
+var vault_banner_left: float = 0.0
+var vault_ping_left: float = 0.0
+var vault_wrong_left: float = 0.0
+
+
+func _ready() -> void:
+	van_shop.buy_pressed.connect(_on_shop_buy)
+	van_shop.reroll_pressed.connect(_on_shop_reroll)
+	van_shop.next_heist_pressed.connect(go_to_next_heist)
+	van_shop.buy_smoke_pressed.connect(_on_shop_buy_smoke)
+	van_shop.buy_emp_pressed.connect(_on_shop_buy_emp)
+	hud.play_again_button.pressed.connect(start_new_run)
+	fx_overlay = Node2D.new()
+	fx_overlay.name = "FxOverlay"
+	fx_overlay.z_index = 40
+	fx_overlay.z_as_relative = false
+	add_child(fx_overlay)
+	fx_overlay.draw.connect(_draw_fx)
+	fog = CanvasLayer.new()
+	fog.set_script(load("res://scripts/fog_of_war.gd"))
+	fog.name = "Fog"
+	add_child(fog)
+	memory_layer = Node2D.new()
+	memory_layer.name = "ScoutMemory"
+	memory_layer.z_index = 35
+	memory_layer.z_as_relative = false
+	add_child(memory_layer)
+	memory_layer.draw.connect(_draw_memory)
+	player.z_index = 50
+	player.z_as_relative = false
+	map.z_index = 0
+	containers_root.z_index = 1
+	van.z_index = 1
+	wall_layer = Node2D.new()
+	wall_layer.name = "WallLayer"
+	wall_layer.set_script(load("res://scripts/wall_layer.gd"))
+	wall_layer.z_index = 3
+	wall_layer.map = map
+	add_child(wall_layer)
+	props_root = Node2D.new()
+	props_root.name = "Props"
+	props_root.set_script(load("res://scripts/prop_layer.gd"))
+	props_root.z_index = 1
+	add_child(props_root)
+	move_child(props_root, containers_root.get_index())
+	prop_fog = CanvasLayer.new()
+	prop_fog.name = "PropFog"
+	prop_fog.set_script(load("res://scripts/prop_fog_layer.gd"))
+	add_child(prop_fog)
+	effects_root.z_index = 4
+	cameras_root.z_index = 5
+	guards_root.z_index = 6
+	shortcuts_root = Node2D.new()
+	shortcuts_root.name = "Shortcuts"
+	shortcuts_root.z_index = 2
+	add_child(shortcuts_root)
+	stairs_root = Node2D.new()
+	stairs_root.name = "Stairs"
+	stairs_root.z_index = 2
+	add_child(stairs_root)
+	stair_fade_layer = CanvasLayer.new()
+	stair_fade_layer.layer = 8
+	add_child(stair_fade_layer)
+	stair_fade = ColorRect.new()
+	stair_fade.set_anchors_preset(Control.PRESET_FULL_RECT)
+	stair_fade.color = Color(0.02, 0.03, 0.06, 0.0)
+	stair_fade.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	stair_fade_layer.add_child(stair_fade)
+	keypad = CanvasLayer.new()
+	keypad.set_script(load("res://scripts/vault_keypad.gd"))
+	keypad.name = "VaultKeypad"
+	add_child(keypad)
+	keypad.digit_pressed.connect(_on_keypad_digit)
+	keypad.clear_pressed.connect(_on_keypad_clear)
+	keypad.enter_pressed.connect(_on_keypad_enter)
+	keypad.close_pressed.connect(close_keypad)
+	drops_root = Node2D.new()
+	drops_root.name = "DroppedLoot"
+	drops_root.z_index = 2
+	add_child(drops_root)
+	start_new_run()
+	boot_ok = true
+
+
+func _input(event: InputEvent) -> void:
+	if keypad_open and event is InputEventKey:
+		if _handle_keypad_input(event):
+			get_viewport().set_input_as_handled()
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_F9 and OS.is_debug_build():
+		map.set_code_hatch_preview(not map.code_hatch_preview)
+		get_viewport().set_input_as_handled()
+		return
+	if event.is_action_pressed("restart"):
+		_handle_restart()
+		get_viewport().set_input_as_handled()
+	elif event.is_action_pressed("pause"):
+		if _job_active():
+			set_paused(not paused)
+			if paused:
+				mask_hold = 0.0
+				player.mask_progress = 0.0
+		get_viewport().set_input_as_handled()
+	elif event.is_action_pressed("smoke"):
+		use_smoke()
+		get_viewport().set_input_as_handled()
+	elif event.is_action_pressed("emp"):
+		use_emp()
+		get_viewport().set_input_as_handled()
+	elif event.is_action_pressed("drop_greed"):
+		drop_greed()
+		get_viewport().set_input_as_handled()
+
+
+func _physics_process(delta: float) -> void:
+	if paused:
+		return
+	simulate(delta)
+
+
+func simulate(delta: float) -> void:
+	if phase == Phase.ESCAPED:
+		escape_banner_left = maxf(0.0, escape_banner_left - delta)
+		if escape_banner_left <= 0.0:
+			open_shop()
+		hud.tick_hud(delta)
+		_refresh_hud()
+		return
+	if phase == Phase.SHOP or phase == Phase.RUN_COMPLETE or phase == Phase.BUSTED:
+		hud.tick_hud(delta)
+		_refresh_hud()
+		return
+
+	var playing := _job_active()
+	_tick_stairs(delta)
+	if stair_phase != "":
+		playing = false
+	if keypad_open:
+		playing = false
+		keypad.tick_keypad(delta)
+		if vault_wrong_left > 0.0:
+			vault_wrong_left = maxf(0.0, vault_wrong_left - delta)
+			if vault_wrong_left <= 0.0:
+				keypad.clear_entry()
+	_update_mask(delta)
+	_update_interact(delta, playing)
+	player.tick_move(delta, playing and not player.cracking and shortcut_hold_target == null)
+	player.tick_flash(delta)
+
+	for guard in guards:
+		guard.tick_patrol(delta)
+	for camera in cameras:
+		camera.tick_camera(delta)
+	_tick_effects(delta)
+	_tick_vault_fx(delta)
+	_tick_cash_pops(delta)
+	_tick_toasts(delta)
+	_tick_drops(delta)
+	if vent_cooldown_left > 0.0:
+		vent_cooldown_left = maxf(0.0, vent_cooldown_left - delta)
+
+	_update_calm_cones()
+	_update_fog()
+	_update_detection(delta)
+	_update_timers(delta)
+	_try_casing_prompts()
+	_check_clues()
+	_check_countdown_bust()
+	map.tick_lens(delta)
+	hud.tick_hud(delta)
+	_refresh_hud()
+
+
+func start_new_run() -> void:
+	run_state.start_new_run()
+	van_shop.close_shop()
+	_load_job(1, true, false)
+
+
+func start_job_with_seed(seed: int) -> void:
+	run_state.job_seed_override = seed
+	_load_job(run_state.job_number, true, true)
+
+
+func reset_heist() -> void:
+	var wanted: String = str(Layouts.for_job(run_state.job_number)["id"])
+	var rebuild: bool = map.layout_id() != wanted
+	_load_job(run_state.job_number, rebuild, true)
+
+
+func go_to_next_heist() -> void:
+	if phase != Phase.SHOP:
+		return
+	if run_state.job_number >= HeistConfig.JOB_COUNT:
+		return
+	van_shop.close_shop()
+	run_state.job_number += 1
+	_load_job(run_state.job_number, true, false)
+
+
+func open_shop() -> void:
+	phase = Phase.SHOP
+	escape_banner_left = 0.0
+	van_shop.open_shop(run_state)
+	_refresh_hud()
+
+
+func set_paused(value: bool) -> void:
+	paused = value
+	pause_layer.set_paused_visible(paused)
+	if paused:
+		mask_hold = 0.0
+		player.mask_progress = 0.0
+		hud.set_controls_visible(false)
+
+
+func mask_up() -> void:
+	if phase != Phase.CASING:
+		return
+	phase = Phase.MASKED_UP
+	player.set_masked(true)
+	going_criminal_left = HeistConfig.GO_CRIMINAL_BANNER_TIME
+	mask_hold = 0.0
+	_apply_lens()
+	if any_guard_sees_player() or any_camera_sees_player():
+		start_alarm()
+	_refresh_hud()
+
+
+func start_alarm() -> void:
+	if alarm_started:
+		return
+	if phase == Phase.CASING:
+		player.set_masked(true)
+	alarm_started = true
+	phase = Phase.ALARM
+	countdown = run_state.countdown_start()
+	countdown_running = true
+	countdown_pause_left = 0.0
+	banner_left = HeistConfig.ALARM_BANNER_TIME
+	player.detection = 0.0
+	player.alarm_active = true
+	map.set_lens_active(false)
+	for guard in guards:
+		guard.set_alarm_mode(true)
+		guard.set_calm_cone(false)
+	for camera in cameras:
+		camera.set_alarm_mode(true)
+		camera.set_calm_cone(false)
+	_refresh_hud()
+
+
+func finish_container(container: Node2D) -> void:
+	if container == null or container.opened:
+		return
+	if not _heist_live():
+		return
+	var item := _item_from_container(container)
+	if player.has_room_for(container.slot_cost):
+		player.add_loot(container.cash_value, container.slot_cost)
+	elif not player.is_overloaded():
+		player.take_greed_carry(item)
+		_queue_toast(HeistConfig.TOAST_OVERLOADED, HeistConfig.OVERLOAD_TOAST_TIME)
+	else:
+		bag_full_left = HeistConfig.BAG_FULL_TIME
+		container.crack_progress = 0.0
+		player.cracking = false
+		player.crack_target = null
+		return
+	container.opened = true
+	container.crack_progress = 0.0
+	container.queue_redraw()
+	player.cracking = false
+	player.crack_target = null
+	_spawn_cash_pop(container.global_position, container.cash_value)
+	if container.wired:
+		start_alarm()
+
+
+func try_escape() -> bool:
+	if not _heist_live():
+		return false
+	if not van.player_inside(player):
+		return false
+	if player.bag_cash < 1:
+		grab_loot_left = 1.0
+		hud.show_message("GRAB SOME LOOT FIRST")
+		return false
+	last_greed_bonus = 0
+	if player.is_overloaded():
+		last_greed_bonus = HeistConfig.greed_bonus(int(player.overloaded_item["cash"]))
+	last_take = player.bag_cash + last_greed_bonus
+	run_state.bank_escape(last_take)
+	countdown_running = false
+	map.set_lens_active(false)
+	if run_state.job_number >= HeistConfig.JOB_COUNT:
+		phase = Phase.RUN_COMPLETE
+		hud.show_run_complete(run_state.banked_cash, run_state.upgrades_bought, run_state.owned_upgrade_names())
+	else:
+		phase = Phase.ESCAPED
+		escape_banner_left = HeistConfig.ESCAPE_BANNER_TIME
+		hud.show_escape_banner(last_take, last_greed_bonus)
+	return true
+
+
+func force_bust() -> void:
+	if phase == Phase.ESCAPED or phase == Phase.BUSTED or phase == Phase.SHOP or phase == Phase.RUN_COMPLETE:
+		return
+	close_keypad()
+	phase = Phase.BUSTED
+	countdown_running = false
+	map.set_lens_active(false)
+	var total: int = run_state.banked_cash + player.bag_cash
+	run_state.total_haul = total
+	hud.show_run_over(run_state.job_number, total, run_state.heists_cleared)
+
+
+func use_smoke() -> bool:
+	if paused:
+		return false
+	if not _heist_live():
+		return false
+	if not run_state.spend_smoke():
+		return false
+	var cloud := Node2D.new()
+	cloud.set_script(load("res://scripts/smoke_cloud.gd"))
+	effects_root.add_child(cloud)
+	cloud.setup(player.global_position)
+	smoke_clouds.append(cloud)
+	_refresh_hud()
+	return true
+
+
+func use_emp() -> bool:
+	if paused:
+		return false
+	if not _heist_live():
+		return false
+	if not run_state.spend_emp():
+		return false
+	emp_ring_left = HeistConfig.EMP_EXPAND_TIME
+	emp_ring_radius = 0.0
+	_disable_cameras_in_pulse()
+	if alarm_started and countdown_running:
+		countdown_pause_left = HeistConfig.EMP_COUNTDOWN_PAUSE
+	_refresh_hud()
+	return true
+
+
+func is_countdown_visible() -> bool:
+	return countdown_running and (phase == Phase.ALARM)
+
+
+func is_countdown_paused() -> bool:
+	return countdown_pause_left > 0.0
+
+
+func is_detection_allowed() -> bool:
+	if arrival_grace_left > 0.0:
+		return false
+	if phase == Phase.CASING:
+		return map.is_restricted(player.global_position)
+	return phase == Phase.MASKED_UP or phase == Phase.ALARM
+
+
+func is_trespassing() -> bool:
+	return phase == Phase.CASING and map.is_restricted(player.global_position)
+
+
+func get_phase_name() -> String:
+	match phase:
+		Phase.CASING:
+			return "CASING"
+		Phase.MASKED_UP:
+			return "MASKED_UP"
+		Phase.ALARM:
+			return "ALARM"
+		Phase.ESCAPED:
+			return "ESCAPED"
+		Phase.BUSTED:
+			return "BUSTED"
+		Phase.SHOP:
+			return "SHOP"
+		Phase.RUN_COMPLETE:
+			return "RUN_COMPLETE"
+	return "UNKNOWN"
+
+
+func phase_banner_text() -> String:
+	return hud.phase_banner.text
+
+
+func job_hud_text() -> String:
+	var job: Dictionary = HeistConfig.job_data(run_state.job_number)
+	return "%s - FLOOR %d/3" % [job["name"], floor_number]
+
+
+func building_guard_count() -> int:
+	var total := 0
+	for floor_n in range(1, HeistConfig.FLOOR_COUNT + 1):
+		total += int(HeistConfig.FLOOR_GUARDS[run_state.job_number][floor_n - 1])
+	return total
+
+
+func building_camera_count() -> int:
+	var total := 0
+	for floor_n in range(1, HeistConfig.FLOOR_COUNT + 1):
+		total += int(HeistConfig.FLOOR_CAMERAS[run_state.job_number][floor_n - 1])
+	return total
+
+
+func get_container_by_kind(kind: int) -> Node2D:
+	for container in containers:
+		if container.kind == kind:
+			return container
+	return null
+
+
+func get_containers_by_kind(kind: int) -> Array:
+	var found: Array = []
+	for container in containers:
+		if container.kind == kind:
+			found.append(container)
+	return found
+
+
+func any_guard_sees_player() -> bool:
+	for guard in guards:
+		if guard.can_see(player):
+			return true
+	return false
+
+
+func any_camera_sees_player() -> bool:
+	for camera in cameras:
+		if camera.can_see(player):
+			return true
+	return false
+
+
+func floating_prompt_text() -> String:
+	return hud.world_prompt.text if hud.world_prompt.visible else ""
+
+
+func current_toast_text() -> String:
+	return hud.toast_label.text
+
+
+func _job_active() -> bool:
+	return phase == Phase.CASING or phase == Phase.MASKED_UP or phase == Phase.ALARM
+
+
+func _heist_live() -> bool:
+	return phase == Phase.MASKED_UP or phase == Phase.ALARM
+
+
+func _handle_restart() -> void:
+	if phase == Phase.SHOP:
+		return
+	if phase == Phase.BUSTED or phase == Phase.RUN_COMPLETE:
+		start_new_run()
+		return
+	if _job_active():
+		reset_heist()
+
+
+func _load_job(job_number: int, rebuild_actors: bool, restore_charges: bool) -> void:
+	run_state.job_number = job_number
+	if restore_charges:
+		run_state.restore_job_charges()
+	else:
+		run_state.snapshot_job_charges()
+	phase = Phase.CASING
+	alarm_started = false
+	countdown = 0.0
+	countdown_running = false
+	countdown_pause_left = 0.0
+	banner_left = 0.0
+	bag_full_left = 0.0
+	grab_loot_left = 0.0
+	casing_prompt_left = 0.0
+	escape_banner_left = 0.0
+	going_criminal_left = 0.0
+	emp_ring_left = 0.0
+	mask_hold = 0.0
+	clue_seen.clear()
+	toast_queue.clear()
+	toast_left = 0.0
+	cash_pops.clear()
+	cameras_disabled = false
+	vent_cooldown_left = 0.0
+	last_greed_bonus = 0
+	shortcut_hold_target = null
+	set_paused(false)
+	_clear_effects()
+	_clear_drops()
+	floor_number = 1
+	stair_phase = ""
+	stair_fade_left = 0.0
+	stair_cooldown_left = 0.0
+	arrival_grace_left = 0.0
+	floor_banner_left = 0.0
+	vault_banner_left = 0.0
+	vault_ping_left = 0.0
+	close_keypad()
+	if stair_fade:
+		stair_fade.color.a = 0.0
+	_build_vault_state(job_number)
+	_build_floor_states(job_number)
+	_show_floor(1, false)
+	player.reset_player(current_layout["spawn"])
+	player.apply_upgrades(run_state)
+	_apply_lens()
+	hud.show_message("")
+	hud.set_toast("")
+	_refresh_hud()
+
+
+func _rebuild_containers() -> void:
+	for container in containers:
+		container.queue_free()
+	containers.clear()
+	_configure_containers()
+
+
+func _configure_containers() -> void:
+	var job: Dictionary = HeistConfig.job_data(run_state.job_number)
+	var payout: float = float(job["payout"])
+	var hold_mult: float = run_state.hold_multiplier()
+	if containers.is_empty():
+		_add_container(LootContainer.Kind.MAIN_WIRED, current_layout["main_safe"], payout, hold_mult)
+		_add_container(LootContainer.Kind.HIGH_TIER, current_layout["high_watch"], payout, hold_mult)
+		_add_container(LootContainer.Kind.HIGH_TIER, current_layout["high_dust"], payout, hold_mult)
+		_add_container(LootContainer.Kind.DECOY, current_layout["decoy_a"], payout, hold_mult)
+		_add_container(LootContainer.Kind.DECOY, current_layout["decoy_b"], payout, hold_mult)
+		_add_container(LootContainer.Kind.DRAWER, current_layout["drawer_a"], payout, hold_mult)
+		_add_container(LootContainer.Kind.DRAWER, current_layout["drawer_b"], payout, hold_mult)
+		_add_container(LootContainer.Kind.DRAWER, current_layout["drawer_c"], payout, hold_mult)
+		return
+	var positions: Array = [
+		current_layout["main_safe"],
+		current_layout["high_watch"],
+		current_layout["high_dust"],
+		current_layout["decoy_a"],
+		current_layout["decoy_b"],
+		current_layout["drawer_a"],
+		current_layout["drawer_b"],
+		current_layout["drawer_c"],
+	]
+	for i in containers.size():
+		containers[i].setup(containers[i].kind, positions[i], payout, hold_mult)
+		containers[i].reset_container()
+
+
+func _reset_guards() -> void:
+	var speed: float = float(HeistConfig.job_data(run_state.job_number)["patrol_speed"])
+	var patrols: Array = current_layout["patrols"]
+	for i in guards.size():
+		guards[i].setup(patrols[i], current_layout["high_watch"], speed)
+		guards[i].set_alarm_mode(false)
+		guards[i].set_detection_tint(0.0)
+
+
+func _reset_cameras() -> void:
+	for camera in cameras:
+		camera.reset_camera()
+
+
+func _add_container(kind: int, pos: Vector2, payout: float, hold_mult: float) -> void:
+	var container := Node2D.new()
+	container.set_script(load("res://scripts/loot_container.gd"))
+	containers_root.add_child(container)
+	container.setup(kind, pos, payout, hold_mult)
+	containers.append(container)
+
+
+func _rebuild_guards() -> void:
+	for guard in guards:
+		guard.queue_free()
+	guards.clear()
+	var job: Dictionary = HeistConfig.job_data(run_state.job_number)
+	var patrols: Array = current_layout["patrols"]
+	var speed: float = float(job["patrol_speed"])
+	for i in patrols.size():
+		var guard := CharacterBody2D.new()
+		guard.set_script(load("res://scripts/guard.gd"))
+		guards_root.add_child(guard)
+		guard.setup(patrols[i], current_layout["high_watch"], speed)
+		guard.player_ref = player
+		guards.append(guard)
+
+
+func _rebuild_cameras() -> void:
+	for camera in cameras:
+		camera.queue_free()
+	cameras.clear()
+	for data in current_layout["cameras"]:
+		var camera := Node2D.new()
+		camera.set_script(load("res://scripts/security_camera.gd"))
+		cameras_root.add_child(camera)
+		camera.setup(data["pos"], data["dir"], data["watch"])
+		cameras.append(camera)
+
+
+func _apply_lens() -> void:
+	var quiet := phase == Phase.CASING or phase == Phase.MASKED_UP
+	var show_lens := quiet and run_state.has_upgrade(HeistConfig.UPGRADE_BLUEPRINT_LENS)
+	map.set_lens_active(show_lens)
+
+
+func _update_mask(delta: float) -> void:
+	if phase != Phase.CASING:
+		mask_hold = 0.0
+		player.mask_progress = 0.0
+		return
+	if Input.is_action_pressed("mask_up"):
+		mask_hold += delta
+		player.mask_progress = mask_hold
+		player.queue_redraw()
+		if mask_hold >= HeistConfig.MASK_HOLD_TIME:
+			mask_up()
+	else:
+		mask_hold = 0.0
+		player.mask_progress = 0.0
+		player.queue_redraw()
+
+
+func _update_interact(delta: float, playing: bool) -> void:
+	if not playing:
+		_cancel_holds()
+		return
+	if phase == Phase.CASING:
+		_cancel_holds()
+	if Input.is_action_just_pressed("interact"):
+		if not _try_use_stairs():
+			_try_read_clue()
+		return
+	if not _heist_live():
+		_cancel_holds()
+		return
+	if floor_number == 1 and van.player_inside(player):
+		_cancel_holds()
+		if Input.is_action_just_pressed("interact"):
+			try_escape()
+		return
+	var drop := _nearest_drop()
+	if drop != null:
+		_cancel_holds()
+		if Input.is_action_just_pressed("interact"):
+			try_pickup(drop)
+		return
+	var shortcut := _nearest_shortcut()
+	if shortcut != null:
+		_update_shortcut_hold(delta, shortcut)
+		return
+	var crack_target := _nearest_closed_container()
+	if crack_target != null:
+		_update_crack(delta, true)
+		return
+	_cancel_holds()
+	if Input.is_action_just_pressed("interact"):
+		if _near_vault():
+			_try_open_keypad()
+		elif not _try_use_stairs():
+			_try_read_clue()
+
+
+func _update_crack(delta: float, playing: bool) -> void:
+	if not playing:
+		player.cracking = false
+		player.crack_target = null
+		return
+
+	var target := _nearest_closed_container()
+	var holding := Input.is_action_pressed("interact")
+	if target != null and not player.has_room_for(target.slot_cost) and player.is_overloaded():
+		holding = false
+	if target == null or not holding:
+		if player.crack_target != null:
+			player.crack_target.crack_progress = 0.0
+			player.crack_target.queue_redraw()
+		player.cracking = false
+		player.crack_target = null
+		return
+
+	if player.crack_target != target:
+		if player.crack_target != null:
+			player.crack_target.crack_progress = 0.0
+			player.crack_target.queue_redraw()
+		target.crack_progress = 0.0
+
+	player.cracking = true
+	player.crack_target = target
+	target.crack_progress += delta
+	target.queue_redraw()
+	if target.crack_progress >= target.hold_time:
+		finish_container(target)
+
+
+func _cancel_holds() -> void:
+	if player.crack_target != null:
+		player.crack_target.crack_progress = 0.0
+		player.crack_target.queue_redraw()
+	player.cracking = false
+	player.crack_target = null
+	if shortcut_hold_target != null:
+		shortcut_hold_target.progress = 0.0
+		shortcut_hold_target.queue_redraw()
+	shortcut_hold_target = null
+
+
+func _nearest_closed_container() -> Node2D:
+	var best: Node2D = null
+	var best_dist := HeistConfig.CRACK_RANGE
+	for container in containers:
+		if container.opened:
+			continue
+		var dist := player.global_position.distance_to(container.global_position)
+		if dist <= best_dist:
+			best_dist = dist
+			best = container
+	return best
+
+
+func _update_calm_cones() -> void:
+	var calm: bool = phase == Phase.CASING and not map.is_restricted(player.global_position)
+	for guard in guards:
+		guard.set_calm_cone(calm)
+	for camera in cameras:
+		camera.set_calm_cone(calm)
+
+
+func _update_detection(delta: float) -> void:
+	if not _job_active():
+		return
+	var seen := false
+	if is_detection_allowed():
+		seen = any_guard_sees_player() or any_camera_sees_player()
+	player.update_detection(delta, seen)
+	for guard in guards:
+		guard.set_detection_tint(player.detection)
+	for camera in cameras:
+		camera.set_detecting(is_detection_allowed() and camera.can_see(player))
+	if player.detection >= 1.0:
+		if phase == Phase.CASING or phase == Phase.MASKED_UP:
+			start_alarm()
+		elif phase == Phase.ALARM:
+			force_bust()
+
+
+func _update_timers(delta: float) -> void:
+	if banner_left > 0.0:
+		banner_left = maxf(0.0, banner_left - delta)
+	if stair_cooldown_left > 0.0:
+		stair_cooldown_left = maxf(0.0, stair_cooldown_left - delta)
+	if arrival_grace_left > 0.0:
+		arrival_grace_left = maxf(0.0, arrival_grace_left - delta)
+	if floor_banner_left > 0.0:
+		floor_banner_left = maxf(0.0, floor_banner_left - delta)
+	if bag_full_left > 0.0:
+		bag_full_left = maxf(0.0, bag_full_left - delta)
+	if grab_loot_left > 0.0:
+		grab_loot_left = maxf(0.0, grab_loot_left - delta)
+	if casing_prompt_left > 0.0:
+		casing_prompt_left = maxf(0.0, casing_prompt_left - delta)
+	if going_criminal_left > 0.0:
+		going_criminal_left = maxf(0.0, going_criminal_left - delta)
+	if countdown_pause_left > 0.0:
+		countdown_pause_left = maxf(0.0, countdown_pause_left - delta)
+	elif countdown_running and phase == Phase.ALARM:
+		countdown = maxf(0.0, countdown - delta)
+
+
+func _try_casing_prompts() -> void:
+	if phase != Phase.CASING:
+		return
+	if not Input.is_action_just_pressed("interact"):
+		return
+	if van.player_inside(player):
+		casing_prompt_text = "GO CRIMINAL FIRST"
+		casing_prompt_left = HeistConfig.CASING_PROMPT_TIME
+		return
+	if _nearest_shortcut() != null or _nearest_closed_container() != null:
+		casing_prompt_text = "HOLD SPACE TO GO CRIMINAL FIRST"
+		casing_prompt_left = HeistConfig.CASING_PROMPT_TIME
+
+
+func _try_van_escape() -> void:
+	if not Input.is_action_just_pressed("interact"):
+		return
+	if van.player_inside(player):
+		try_escape()
+
+
+func _check_countdown_bust() -> void:
+	if phase != Phase.ALARM:
+		return
+	if countdown > 0.0:
+		return
+	if van.player_inside(player) and player.bag_cash >= 1:
+		return
+	force_bust()
+
+
+func _check_clues() -> void:
+	if phase != Phase.CASING and phase != Phase.MASKED_UP:
+		return
+	if _near_cable() and _cable_in_sight():
+		_queue_clue("cable", _cable_toast())
+	_check_shortcut_toast()
+	if player.global_position.distance_to(current_layout["gold_dust"]) <= HeistConfig.CLUE_DUST_RANGE and is_in_player_sight(current_layout["gold_dust"]):
+		_queue_clue("dust", "CLUE: Gold dust & drag marks - high-value safe!")
+	_check_watch_clue()
+	_check_camera_clue()
+
+
+func _near_cable() -> bool:
+	var path: Array = current_layout.get("cable", [])
+	for i in range(path.size() - 1):
+		if _distance_to_segment(player.global_position, path[i], path[i + 1]) <= HeistConfig.CLUE_CABLE_RANGE:
+			return true
+	return false
+
+
+func _distance_to_segment(point: Vector2, a: Vector2, b: Vector2) -> float:
+	var ab := b - a
+	var length_sq := ab.length_squared()
+	if length_sq <= 0.0001:
+		return point.distance_to(a)
+	var t := clampf((point - a).dot(ab) / length_sq, 0.0, 1.0)
+	return point.distance_to(a + ab * t)
+
+
+func _cable_toast() -> String:
+	var payout := HeistConfig.round_payout(HeistConfig.MAIN_SAFE_CASH, float(HeistConfig.job_data(run_state.job_number)["payout"]))
+	return "CLUE: Yellow cable leads to the Main Wired Safe ($%s)!" % _format_cash(payout)
+
+
+func _format_cash(amount: int) -> String:
+	var raw := str(amount)
+	var out := ""
+	var count := 0
+	for i in range(raw.length() - 1, -1, -1):
+		if count > 0 and count % 3 == 0:
+			out = "," + out
+		out = raw[i] + out
+		count += 1
+	return out
+
+
+func _check_watch_clue() -> void:
+	var index := int(current_layout.get("watch_guard_index", 1))
+	if index < 0 or index >= guards.size():
+		return
+	var guard = guards[index]
+	if guard.pause_left <= 0.0:
+		return
+	var wp: Dictionary = guard.waypoints[guard.waypoint_index]
+	if not bool(wp.get("watch", false)):
+		return
+	if player.global_position.distance_to(guard.global_position) > HeistConfig.CLUE_WATCH_RANGE:
+		return
+	if not is_in_player_sight(guard.global_position):
+		return
+	if not Vision.has_line_of_sight(player, guard.global_position):
+		return
+	_queue_clue("watch", "CLUE: Guard babysitting a safe - high-value loot!")
+
+
+func _check_camera_clue() -> void:
+	for camera in cameras:
+		var seen := is_in_player_sight(camera.global_position) or is_in_player_sight(camera.watch_pos)
+		if not seen:
+			continue
+		if player.global_position.distance_to(camera.watch_pos) <= HeistConfig.CLUE_CAMERA_RANGE:
+			_queue_clue("camera", "CLUE: Camera coverage - guards high-value loot, never decoys!")
+			return
+		if player.global_position.distance_to(camera.global_position) <= HeistConfig.CLUE_CAMERA_RANGE:
+			_queue_clue("camera", "CLUE: Camera coverage - guards high-value loot, never decoys!")
+			return
+
+
+func _queue_clue(clue_id: String, text: String) -> void:
+	if clue_seen.has(clue_id):
+		return
+	clue_seen[clue_id] = true
+	_queue_toast(text, HeistConfig.CLUE_TOAST_TIME)
+
+
+func _queue_toast(text: String, duration: float) -> void:
+	toast_queue.append({"text": text, "time": duration})
+	if toast_left <= 0.0:
+		_show_next_toast()
+
+
+func _show_next_toast() -> void:
+	if toast_queue.is_empty():
+		hud.set_toast("")
+		toast_left = 0.0
+		return
+	var next: Dictionary = toast_queue.pop_front()
+	hud.set_toast(str(next["text"]))
+	toast_left = float(next["time"])
+
+
+func _tick_toasts(delta: float) -> void:
+	if toast_left <= 0.0:
+		return
+	toast_left = maxf(0.0, toast_left - delta)
+	if toast_left <= 0.0:
+		_show_next_toast()
+
+
+func _spawn_cash_pop(pos: Vector2, amount: int) -> void:
+	cash_pops.append({"pos": pos, "text": "+$%s!" % _format_cash(amount), "life": HeistConfig.CASH_POPUP_TIME})
+	_redraw_fx()
+
+
+func _tick_cash_pops(delta: float) -> void:
+	var kept: Array = []
+	for pop in cash_pops:
+		pop["life"] = float(pop["life"]) - delta
+		if float(pop["life"]) > 0.0:
+			kept.append(pop)
+	cash_pops = kept
+	if not cash_pops.is_empty():
+		_redraw_fx()
+
+
+func _tick_effects(delta: float) -> void:
+	var kept: Array = []
+	for cloud in smoke_clouds:
+		if cloud == null or not is_instance_valid(cloud):
+			continue
+		cloud.tick_cloud(delta)
+		if is_instance_valid(cloud) and not cloud.is_queued_for_deletion():
+			kept.append(cloud)
+	smoke_clouds = kept
+	if emp_ring_left > 0.0:
+		emp_ring_left = maxf(0.0, emp_ring_left - delta)
+		var t := 1.0 - (emp_ring_left / HeistConfig.EMP_EXPAND_TIME)
+		emp_ring_radius = HeistConfig.EMP_RADIUS * t
+		_redraw_fx()
+	elif emp_ring_radius > 0.0:
+		emp_ring_radius = 0.0
+		_redraw_fx()
+
+
+func _disable_cameras_in_pulse() -> void:
+	for camera in cameras:
+		var dist := player.global_position.distance_to(camera.global_position)
+		if dist > HeistConfig.EMP_RADIUS:
+			continue
+		if not Vision.has_line_of_sight(player, camera.global_position):
+			continue
+		camera.disable_for(HeistConfig.EMP_DISABLE_TIME)
+
+
+func _clear_effects() -> void:
+	for cloud in smoke_clouds:
+		if cloud != null and is_instance_valid(cloud):
+			cloud.queue_free()
+	smoke_clouds.clear()
+	emp_ring_left = 0.0
+	emp_ring_radius = 0.0
+	_redraw_fx()
+
+
+func _refresh_hud() -> void:
+	hud.set_gadget_charges(run_state.smoke_charges, run_state.emp_charges)
+	if _job_active():
+		hud.set_job_text(job_hud_text())
+	if phase == Phase.CASING:
+		hud.show_casing(player.bag_label(), is_trespassing())
+	elif phase == Phase.MASKED_UP:
+		hud.show_masked(player.bag_label(), going_criminal_left > 0.0)
+	elif phase == Phase.ALARM:
+		hud.show_alarm(player.bag_label(), countdown, banner_left, is_countdown_paused())
+	elif phase == Phase.ESCAPED:
+		hud.show_escape_banner(last_take, last_greed_bonus)
+	elif phase == Phase.BUSTED:
+		hud.show_run_over(run_state.job_number, run_state.total_haul, run_state.heists_cleared)
+	elif phase == Phase.SHOP:
+		hud.hide_shop_hud()
+		van_shop.refresh()
+	elif phase == Phase.RUN_COMPLETE:
+		hud.show_run_complete(run_state.banked_cash, run_state.upgrades_bought, run_state.owned_upgrade_names())
+
+	if paused:
+		hud.set_controls_visible(false)
+
+	hud.set_overload_badge(_job_active() and player.is_overloaded())
+	hud.set_controls_drop(player.is_overloaded(), phase == Phase.MASKED_UP or phase == Phase.ALARM)
+	hud.set_escape_callout(_escape_callout_visible())
+	hud.set_bag_tier(run_state.bag_tier)
+	hud.set_vault_tracker(_vault_tracker_text(), _vault_code_complete(), vault_opened)
+	if vault_banner_left > 0.0:
+		var payout := int(HeistConfig.VAULT_PAYOUTS[run_state.job_number])
+		hud.show_floor_banner("VAULT CRACKED! +$%s - RUN TO FLOOR 1 VAN!" % _format_cash(payout))
+	elif floor_banner_left > 0.0:
+		hud.show_floor_banner("FLOOR %d" % floor_number)
+	else:
+		hud.show_floor_banner("")
+	_refresh_world_prompt()
+
+	if bag_full_left > 0.0:
+		hud.show_message("BAG FULL")
+	elif grab_loot_left > 0.0:
+		hud.show_message("GRAB SOME LOOT FIRST")
+	elif casing_prompt_left > 0.0:
+		hud.show_message(casing_prompt_text)
+	elif _job_active():
+		hud.show_message("")
+
+
+func _refresh_world_prompt() -> void:
+	if not _job_active():
+		hud.set_world_prompt("", Vector2.ZERO)
+		return
+	var text := ""
+	var anchor := Vector2.ZERO
+	var gold := false
+	if floor_number == 1 and van.player_inside(player):
+		anchor = van.global_position + Vector2(-70.0, -48.0)
+		if phase == Phase.CASING:
+			text = "GO CRIMINAL FIRST"
+		elif player.bag_cash < 1:
+			text = "GRAB LOOT FIRST"
+		else:
+			text = "[E] ESCAPE ($%s)" % _format_cash(player.bag_cash)
+	else:
+		var drop := _nearest_drop()
+		var shortcut := _nearest_shortcut()
+		var target := _nearest_closed_container()
+		if drop != null:
+			anchor = drop.global_position + Vector2(-70.0, -42.0)
+			if player.is_overloaded():
+				text = HeistConfig.PROMPT_OVERLOADED
+				gold = true
+			else:
+				text = HeistConfig.PROMPT_PICKUP
+				gold = true
+		elif shortcut != null:
+			anchor = shortcut.global_position + Vector2(-80.0, -42.0)
+			if phase == Phase.CASING:
+				text = "GO CRIMINAL FIRST [SPACE]"
+			else:
+				text = _shortcut_prompt(shortcut)
+		elif target != null:
+			anchor = target.global_position + Vector2(-70.0, -42.0)
+			if phase == Phase.CASING:
+				text = "GO CRIMINAL FIRST [SPACE]"
+			elif player.has_room_for(target.slot_cost):
+				text = "[HOLD E] CRACK"
+			elif player.is_overloaded():
+				text = HeistConfig.PROMPT_OVERLOADED
+				gold = true
+			else:
+				text = HeistConfig.PROMPT_GREED
+				gold = true
+		else:
+			var stair := _nearest_stair()
+			var clue := _nearest_clue()
+			if stair != null:
+				anchor = stair.global_position + Vector2(-70.0, -48.0)
+				text = _stair_prompt(stair)
+			elif _near_vault():
+				anchor = grand_vault.global_position + Vector2(-90.0, -58.0)
+				if phase == Phase.CASING:
+					text = "GO CRIMINAL [HOLD SPACE] TO CRACK VAULT"
+				else:
+					text = "[E] ENTER VAULT CODE"
+			elif clue != null:
+				anchor = clue.global_position + Vector2(-80.0, -42.0)
+				text = "[E] READ VAULT CODE" if clue.read else "[E] INSPECT CODE CLUE"
+	if player.mask_progress > 0.0 and phase == Phase.CASING:
+		text = "GOING CRIMINAL..."
+		anchor = player.global_position + Vector2(-60.0, -52.0)
+		gold = false
+	hud.set_world_prompt(text, anchor, gold)
+
+
+func _on_shop_buy(index: int) -> void:
+	van_shop.buy_offer(index)
+
+
+func _on_shop_reroll() -> void:
+	van_shop.reroll()
+
+
+func _on_shop_buy_smoke() -> void:
+	van_shop.buy_smoke()
+
+
+func _on_shop_buy_emp() -> void:
+	van_shop.buy_emp()
+
+
+func _redraw_fx() -> void:
+	if fx_overlay:
+		fx_overlay.queue_redraw()
+
+
+func prop_sight_state(index: int) -> String:
+	if props_root == null or index < 0 or index >= props_root.props.size():
+		return ""
+	var prop: Dictionary = props_root.props[index]
+	if is_in_player_sight(prop["pos"]):
+		return "full"
+	return "grey"
+
+
+func is_in_player_sight(point: Vector2) -> bool:
+	if fog == null or player == null:
+		return true
+	return fog.is_in_sight(point, player.global_position)
+
+
+func _cable_in_sight() -> bool:
+	var path: Array = current_layout.get("cable", [])
+	for point in path:
+		if is_in_player_sight(point):
+			return true
+	return false
+
+
+func _update_fog() -> void:
+	if fog == null:
+		return
+	fog.rebuild(player, map.get_wall_rects())
+	if prop_fog:
+		prop_fog.apply_polygon(fog.polygon)
+	_scout_clues()
+	_apply_live_visibility()
+	_apply_clue_draw_modes()
+	if memory_layer:
+		memory_layer.queue_redraw()
+	map.queue_redraw()
+	if wall_layer:
+		wall_layer.queue_redraw()
+
+
+func clue_display_state(kind: String) -> String:
+	var in_sight := false
+	var remembered := bool(scouted.get(kind, false))
+	if kind == "cable":
+		in_sight = _cable_in_sight()
+	elif kind == "junction":
+		in_sight = is_in_player_sight(current_layout.get("junction", Vector2.ZERO))
+	elif kind == "dust":
+		in_sight = is_in_player_sight(current_layout.get("gold_dust", Vector2.ZERO))
+	if in_sight:
+		return "live"
+	if remembered:
+		return "memory"
+	return "hidden"
+
+
+func _apply_clue_draw_modes() -> void:
+	# Live clues draw on the map inside the sight hole. Scouted memory is redrawn above the fog.
+	map.set_clue_modes(
+		"live" if clue_display_state("cable") == "live" else "hidden",
+		"live" if clue_display_state("junction") == "live" else "hidden",
+		"live" if clue_display_state("dust") == "live" else "hidden"
+	)
+
+
+func _scout_clues() -> void:
+	if _cable_in_sight():
+		scouted["cable"] = true
+	if is_in_player_sight(current_layout.get("junction", Vector2.ZERO)):
+		scouted["junction"] = true
+	if is_in_player_sight(current_layout.get("gold_dust", Vector2.ZERO)):
+		scouted["dust"] = true
+	for camera in cameras:
+		if is_in_player_sight(camera.global_position):
+			scouted["cam_%d" % camera.get_instance_id()] = true
+			camera.scouted = true
+	_scout_shortcuts_and_drops()
+	for stair in stair_nodes:
+		if stair != null and is_instance_valid(stair) and is_in_player_sight(stair.global_position):
+			stair.scouted = true
+	if grand_vault != null and is_instance_valid(grand_vault) and is_in_player_sight(grand_vault.global_position):
+		grand_vault.scouted = true
+	for clue in clue_nodes:
+		if clue != null and is_instance_valid(clue) and is_in_player_sight(clue.global_position):
+			clue.scouted = true
+			if not clue_intro_shown:
+				clue_intro_shown = true
+				_queue_toast(HeistConfig.CLUE_TOAST, HeistConfig.CLUE_TOAST_TIME)
+
+
+func _apply_live_visibility() -> void:
+	for guard in guards:
+		guard.visible = is_in_player_sight(guard.global_position)
+	for camera in cameras:
+		var live := is_in_player_sight(camera.global_position)
+		camera.visible = live or camera.scouted
+		camera.show_cone = live and not camera.breaker_off
+		camera.muted = camera.scouted and not live
+		camera.queue_redraw()
+	for cloud in smoke_clouds:
+		if cloud != null and is_instance_valid(cloud):
+			cloud.visible = is_in_player_sight(cloud.global_position)
+	for container in containers:
+		container.set_show_sprite(is_in_player_sight(container.global_position))
+	_apply_shortcut_draw_modes()
+	for stair in stair_nodes:
+		if stair == null or not is_instance_valid(stair):
+			continue
+		if is_in_player_sight(stair.global_position):
+			stair.set_draw_mode("live")
+		elif stair.scouted:
+			stair.set_draw_mode("memory")
+		else:
+			stair.set_draw_mode("hidden")
+	if grand_vault != null and is_instance_valid(grand_vault):
+		if is_in_player_sight(grand_vault.global_position):
+			grand_vault.set_draw_mode("live")
+		elif grand_vault.scouted:
+			grand_vault.set_draw_mode("memory")
+		else:
+			grand_vault.set_draw_mode("hidden")
+	for clue in clue_nodes:
+		if clue == null or not is_instance_valid(clue):
+			continue
+		if is_in_player_sight(clue.global_position):
+			clue.set_draw_mode("live")
+		elif clue.scouted:
+			clue.set_draw_mode("memory")
+		else:
+			clue.set_draw_mode("hidden")
+
+
+func _draw_memory() -> void:
+	if current_layout.is_empty():
+		return
+	var fade := HeistConfig.SCOUTED_OPACITY
+	if scouted.get("cable", false) and not _cable_in_sight():
+		map.draw_cable_memory(memory_layer, current_layout.get("cable", []))
+	if scouted.get("dust", false) and not is_in_player_sight(current_layout.get("gold_dust", Vector2.ZERO)):
+		map.draw_gold_memory(memory_layer, current_layout["gold_dust"])
+	if scouted.get("junction", false) and not is_in_player_sight(current_layout.get("junction", Vector2.ZERO)):
+		map.draw_junction_memory(memory_layer, current_layout["junction"])
+	if map.lens_active:
+		var pulse := 0.28 + 0.22 * absf(sin(map.lens_time * 2.2))
+		var color := HeistConfig.COLOR_LENS_RING
+		color.a = pulse
+		for target in map.lens_targets():
+			memory_layer.draw_arc(target, HeistConfig.LENS_RING_RADIUS, 0.0, TAU, 36, color, 2.0)
+	_draw_shortcut_memory()
+	_draw_drop_memory()
+
+
+func _draw_fx() -> void:
+	if emp_ring_radius > 0.0:
+		fx_overlay.draw_arc(player.global_position, emp_ring_radius, 0.0, TAU, 48, Color(0.25, 0.65, 1.0, 0.95), 3.0)
+	if vault_ping_left > 0.0 and grand_vault != null and is_instance_valid(grand_vault):
+		var ping_t := 1.0 - (vault_ping_left / HeistConfig.VAULT_PING_TIME)
+		fx_overlay.draw_arc(grand_vault.global_position, HeistConfig.VAULT_PING_RADIUS * ping_t, 0.0, TAU, 40, Color(0.95, 0.35, 0.25, 1.0 - ping_t), 3.0)
+	var font := ThemeDB.fallback_font
+	for pop in cash_pops:
+		var life := float(pop["life"])
+		var rise := (1.0 - life / HeistConfig.CASH_POPUP_TIME) * HeistConfig.CASH_POPUP_RISE
+		var pos: Vector2 = pop["pos"] + Vector2(-28.0, -32.0 - rise)
+		var alpha := clampf(life / HeistConfig.CASH_POPUP_TIME, 0.0, 1.0)
+		var outline := Color(0.08, 0.06, 0.02, alpha)
+		var gold := Color(1.0, 0.84, 0.22, alpha)
+		var text := str(pop["text"])
+		fx_overlay.draw_string(font, pos + Vector2(-1.0, 0.0), text, HORIZONTAL_ALIGNMENT_LEFT, -1, 18, outline)
+		fx_overlay.draw_string(font, pos + Vector2(1.0, 0.0), text, HORIZONTAL_ALIGNMENT_LEFT, -1, 18, outline)
+		fx_overlay.draw_string(font, pos + Vector2(0.0, -1.0), text, HORIZONTAL_ALIGNMENT_LEFT, -1, 18, outline)
+		fx_overlay.draw_string(font, pos + Vector2(0.0, 1.0), text, HORIZONTAL_ALIGNMENT_LEFT, -1, 18, outline)
+		fx_overlay.draw_string(font, pos, text, HORIZONTAL_ALIGNMENT_LEFT, -1, 18, gold)
+
+
+func _item_from_container(container: Node2D) -> Dictionary:
+	return {
+		"kind": container.kind,
+		"cash": container.cash_value,
+		"slots": container.slot_cost,
+	}
+
+
+func drop_greed() -> bool:
+	if paused or not _heist_live():
+		return false
+	if not player.is_overloaded():
+		return false
+	var item: Dictionary = player.clear_overload()
+	if item.is_empty():
+		return false
+	var drop := Node2D.new()
+	drop.set_script(load("res://scripts/dropped_loot.gd"))
+	drops_root.add_child(drop)
+	drop.setup(player.global_position, item)
+	dropped_items.append(drop)
+	_update_fog()
+	_refresh_hud()
+	return true
+
+
+func try_pickup(drop: Node2D = null) -> bool:
+	if paused or not _heist_live():
+		return false
+	if drop == null:
+		drop = _nearest_drop()
+	if drop == null:
+		return false
+	var item: Dictionary = drop.item
+	var slots := int(item["slots"])
+	var cash := int(item["cash"])
+	if player.has_room_for(slots):
+		player.add_loot(cash, slots)
+	elif not player.is_overloaded():
+		player.take_greed_carry(item)
+		_queue_toast(HeistConfig.TOAST_OVERLOADED, HeistConfig.OVERLOAD_TOAST_TIME)
+	else:
+		return false
+	_spawn_cash_pop(drop.global_position, cash)
+	dropped_items.erase(drop)
+	drop.queue_free()
+	_refresh_hud()
+	return true
+
+
+func _nearest_drop() -> Node2D:
+	var best: Node2D = null
+	var best_dist := HeistConfig.DROP_PICKUP_RANGE
+	for drop in dropped_items:
+		if drop == null or not is_instance_valid(drop):
+			continue
+		var dist := player.global_position.distance_to(drop.global_position)
+		if dist <= best_dist:
+			best_dist = dist
+			best = drop
+	return best
+
+
+func _nearest_shortcut() -> Node2D:
+	var best: Node2D = null
+	var best_dist := HeistConfig.SHORTCUT_RANGE
+	for shortcut in shortcuts:
+		if shortcut == null or not is_instance_valid(shortcut):
+			continue
+		if shortcut.kind != "vent" and shortcut.used:
+			continue
+		if shortcut.kind == "vent" and vent_cooldown_left > 0.0:
+			continue
+		var dist := player.global_position.distance_to(shortcut.global_position)
+		if dist <= best_dist:
+			best_dist = dist
+			best = shortcut
+	return best
+
+
+func _shortcut_prompt(shortcut: Node2D) -> String:
+	if shortcut.kind == "latch":
+		return "[HOLD E] OPEN LATCH"
+	if shortcut.kind == "breaker":
+		return "[HOLD E] FLIP BREAKER"
+	return "[HOLD E] CRAWL THROUGH VENT"
+
+
+func _update_shortcut_hold(delta: float, shortcut: Node2D) -> void:
+	if player.crack_target != null:
+		player.crack_target.crack_progress = 0.0
+		player.crack_target.queue_redraw()
+	player.cracking = false
+	player.crack_target = null
+	if shortcut_hold_target != null and shortcut_hold_target != shortcut:
+		shortcut_hold_target.progress = 0.0
+		shortcut_hold_target.queue_redraw()
+	var holding := Input.is_action_pressed("interact")
+	if not holding:
+		shortcut.progress = 0.0
+		shortcut.queue_redraw()
+		shortcut_hold_target = null
+		return
+	shortcut_hold_target = shortcut
+	shortcut.progress += delta
+	shortcut.queue_redraw()
+	if shortcut.progress >= shortcut.hold_time:
+		_finish_shortcut(shortcut)
+
+
+func _finish_shortcut(shortcut: Node2D) -> void:
+	shortcut_hold_target = null
+	if shortcut.kind == "latch":
+		shortcut.mark_used()
+		_queue_toast(HeistConfig.TOAST_LATCH_OPEN, HeistConfig.LATCH_TOAST_TIME)
+	elif shortcut.kind == "breaker":
+		shortcut.mark_used()
+		cameras_disabled = true
+		for camera in cameras:
+			camera.set_breaker_off(true)
+		_queue_toast(HeistConfig.TOAST_CAMERAS_OFF, HeistConfig.CAMERAS_OFF_TOAST_TIME)
+	elif shortcut.kind == "vent":
+		player.global_position = shortcut.linked_pos
+		player.velocity = Vector2.ZERO
+		vent_cooldown_left = HeistConfig.VENT_COOLDOWN
+		shortcut.progress = 0.0
+		_update_fog()
+	_refresh_hud()
+
+
+func _rebuild_shortcuts() -> void:
+	for shortcut in shortcuts:
+		if shortcut != null and is_instance_valid(shortcut):
+			shortcut.queue_free()
+	shortcuts.clear()
+	var data: Dictionary = current_layout.get("shortcut", {})
+	if data.is_empty():
+		return
+	var kind := str(data.get("kind", ""))
+	if kind == "latch":
+		_add_shortcut_latch(data["pos"])
+	elif kind == "breaker":
+		_add_shortcut_breaker(data["pos"])
+	elif kind == "vents":
+		_add_shortcut_vent(data["vent_a"], "VENT A", data["vent_b"])
+		_add_shortcut_vent(data["vent_b"], "VENT B", data["vent_a"])
+
+
+func _add_shortcut_latch(pos: Vector2) -> void:
+	var shortcut := Node2D.new()
+	shortcut.set_script(load("res://scripts/shortcut.gd"))
+	shortcuts_root.add_child(shortcut)
+	shortcut.setup_latch(pos)
+	shortcuts.append(shortcut)
+
+
+func _add_shortcut_breaker(pos: Vector2) -> void:
+	var shortcut := Node2D.new()
+	shortcut.set_script(load("res://scripts/shortcut.gd"))
+	shortcuts_root.add_child(shortcut)
+	shortcut.setup_breaker(pos)
+	shortcuts.append(shortcut)
+
+
+func _add_shortcut_vent(pos: Vector2, label: String, linked: Vector2) -> void:
+	var shortcut := Node2D.new()
+	shortcut.set_script(load("res://scripts/shortcut.gd"))
+	shortcuts_root.add_child(shortcut)
+	shortcut.setup_vent(pos, label, linked)
+	shortcuts.append(shortcut)
+
+
+func _clear_drops() -> void:
+	for drop in dropped_items:
+		if drop != null and is_instance_valid(drop):
+			drop.queue_free()
+	dropped_items.clear()
+
+
+func _tick_drops(delta: float) -> void:
+	for drop in dropped_items:
+		if drop != null and is_instance_valid(drop):
+			drop.tick_drop(delta)
+
+
+func _scout_shortcuts_and_drops() -> void:
+	var saw_shortcut := false
+	for shortcut in shortcuts:
+		if shortcut == null or not is_instance_valid(shortcut):
+			continue
+		if is_in_player_sight(_shortcut_sight_point(shortcut)):
+			shortcut.scouted = true
+			saw_shortcut = true
+	if saw_shortcut:
+		_check_shortcut_toast()
+	for drop in dropped_items:
+		if drop == null or not is_instance_valid(drop):
+			continue
+		if is_in_player_sight(drop.global_position):
+			drop.scouted = true
+
+
+func _check_shortcut_toast() -> void:
+	if clue_seen.has("shortcut"):
+		return
+	var seen := false
+	for shortcut in shortcuts:
+		if shortcut != null and is_instance_valid(shortcut) and shortcut.scouted:
+			seen = true
+			break
+	if not seen:
+		return
+	var kind := str(current_layout.get("shortcut", {}).get("kind", ""))
+	if kind == "latch":
+		_queue_clue("shortcut", HeistConfig.TOAST_SHORTCUT_LATCH)
+	elif kind == "breaker":
+		_queue_clue("shortcut", HeistConfig.TOAST_SHORTCUT_BREAKER)
+	elif kind == "vents":
+		_queue_clue("shortcut", HeistConfig.TOAST_SHORTCUT_VENT)
+
+
+func _apply_shortcut_draw_modes() -> void:
+	for shortcut in shortcuts:
+		if shortcut == null or not is_instance_valid(shortcut):
+			continue
+		var live := is_in_player_sight(_shortcut_sight_point(shortcut))
+		if live:
+			shortcut.set_draw_mode("live")
+		elif shortcut.scouted:
+			shortcut.set_draw_mode("memory")
+		else:
+			shortcut.set_draw_mode("hidden")
+	for drop in dropped_items:
+		if drop == null or not is_instance_valid(drop):
+			continue
+		var live := is_in_player_sight(drop.global_position)
+		if live:
+			drop.set_draw_mode("live")
+		elif drop.scouted:
+			drop.set_draw_mode("memory")
+		else:
+			drop.set_draw_mode("hidden")
+
+
+func _draw_shortcut_memory() -> void:
+	var fade := HeistConfig.SCOUTED_OPACITY
+	for shortcut in shortcuts:
+		if shortcut == null or not is_instance_valid(shortcut):
+			continue
+		if not shortcut.scouted or is_in_player_sight(_shortcut_sight_point(shortcut)):
+			continue
+		var pos: Vector2 = shortcut.global_position
+		if shortcut.kind == "latch":
+			var door := Color(0.16, 0.12, 0.10, fade)
+			memory_layer.draw_rect(Rect2(pos.x - 28.0, pos.y - 14.0, 56.0, 28.0), door)
+			var bar := HeistConfig.COLOR_LATCH_BAR
+			bar.a = fade
+			if not shortcut.used:
+				memory_layer.draw_line(pos + Vector2(-22.0, 0.0), pos + Vector2(22.0, 0.0), bar, 3.0)
+		elif shortcut.kind == "breaker":
+			var fill := HeistConfig.COLOR_BREAKER
+			fill.a = fade
+			memory_layer.draw_rect(Rect2(pos.x - 10.0, pos.y - 12.0, 20.0, 24.0), fill)
+		elif shortcut.kind == "vent":
+			var vent := HeistConfig.COLOR_VENT
+			vent.a = fade
+			memory_layer.draw_rect(Rect2(pos.x - 12.0, pos.y - 12.0, 24.0, 24.0), vent)
+
+
+func _draw_drop_memory() -> void:
+	var fade := HeistConfig.SCOUTED_OPACITY
+	for drop in dropped_items:
+		if drop == null or not is_instance_valid(drop):
+			continue
+		if not drop.scouted or is_in_player_sight(drop.global_position):
+			continue
+		var gold := HeistConfig.COLOR_OVERLOAD
+		gold.a = fade
+		memory_layer.draw_rect(Rect2(drop.global_position.x - 8.0, drop.global_position.y - 8.0, 16.0, 16.0), gold)
+
+
+func _shortcut_sight_point(shortcut: Node2D) -> Vector2:
+	if shortcut.kind == "latch":
+		return shortcut.global_position + Vector2(0.0, -20.0)
+	return shortcut.global_position
+
+
+func shortcut_display_state() -> String:
+	if shortcuts.is_empty():
+		return "hidden"
+	var shortcut = shortcuts[0]
+	if is_in_player_sight(_shortcut_sight_point(shortcut)):
+		return "live"
+	if shortcut.scouted:
+		return "memory"
+	return "hidden"
+
+
+func _escape_callout_visible() -> bool:
+	if not _heist_live():
+		return false
+	if floor_number < 2:
+		return false
+	return player.bag_cash >= 1
+
+
+func _nearest_stair() -> Node2D:
+	if stair_cooldown_left > 0.0 or stair_phase != "":
+		return null
+	var best: Node2D = null
+	var best_dist := HeistConfig.STAIR_RANGE
+	for stair in stair_nodes:
+		if stair == null or not is_instance_valid(stair):
+			continue
+		var dist := player.global_position.distance_to(stair.global_position)
+		if dist <= best_dist:
+			best_dist = dist
+			best = stair
+	return best
+
+
+func _stair_prompt(stair: Node2D) -> String:
+	var data: Dictionary = stair.get_meta("data")
+	var dest := int(data["to_floor"])
+	if str(data["dir"]) == "up":
+		return "[E] UP TO FLOOR %d" % dest
+	return "[E] DOWN TO FLOOR %d" % dest
+
+
+func _try_use_stairs() -> bool:
+	var stair := _nearest_stair()
+	if stair == null:
+		return false
+	stair_pending = stair.get_meta("data")
+	stair_phase = "out"
+	stair_fade_left = HeistConfig.STAIR_FADE_TIME
+	return true
+
+
+func _tick_stairs(delta: float) -> void:
+	if stair_phase == "":
+		return
+	stair_fade_left = maxf(0.0, stair_fade_left - delta)
+	var t := 1.0 - (stair_fade_left / HeistConfig.STAIR_FADE_TIME)
+	if stair_phase == "out":
+		stair_fade.color.a = t
+		if stair_fade_left <= 0.0:
+			_arrive_from_stairs()
+			stair_phase = "in"
+			stair_fade_left = HeistConfig.STAIR_FADE_TIME
+	elif stair_phase == "in":
+		stair_fade.color.a = 1.0 - t
+		if stair_fade_left <= 0.0:
+			stair_phase = ""
+			stair_fade.color.a = 0.0
+
+
+func _arrive_from_stairs() -> void:
+	_save_floor_state()
+	var dest := int(stair_pending["to_floor"])
+	var landing: Vector2 = stair_pending["landing"]
+	_show_floor(dest, true)
+	player.global_position = landing
+	var away := landing - Vector2(stair_pending["pos"])
+	# Face away from the stairwell we arrived beside.
+	var source := _stair_on_floor(dest, floor_number)
+	if source != Vector2.ZERO:
+		away = landing - source
+	if away.length() > 0.0:
+		player.facing = away.normalized()
+	stair_cooldown_left = HeistConfig.STAIR_COOLDOWN
+	arrival_grace_left = HeistConfig.STAIR_GRACE
+	floor_banner_left = HeistConfig.FLOOR_BANNER_TIME
+	_clear_effects()
+	_update_fog()
+	_refresh_hud()
+
+
+func _stair_on_floor(floor_n: int, from_floor: int) -> Vector2:
+	var layout: Dictionary = floor_states[floor_n - 1]["layout"]
+	for stair in layout.get("stairs", []):
+		if int(stair["to_floor"]) == from_floor:
+			return stair["pos"]
+	return Vector2.ZERO
+
+
+func show_floor_now(floor_n: int) -> void:
+	_save_floor_state()
+	_show_floor(floor_n, true)
+	_update_fog()
+	_refresh_hud()
+
+
+func _build_floor_states(job_number: int) -> void:
+	floor_states.clear()
+	for floor_n in range(1, HeistConfig.FLOOR_COUNT + 1):
+		var base: Dictionary = Layouts.for_floor(job_number, floor_n)
+		var cameras_needed := int(HeistConfig.FLOOR_CAMERAS[job_number][floor_n - 1])
+		var layout: Dictionary = JobShuffle.apply(base, job_number, run_state.floor_seed(job_number, floor_n), cameras_needed)
+		if floor_n >= 3:
+			for stair in layout.get("stairs", []):
+				if str(stair["dir"]) == "down":
+					layout["landing_buffer"] = stair["pos"]
+		floor_states.append({
+			"layout": layout,
+			"opened": [],
+			"guards": [],
+			"cameras": [],
+			"scouted": {},
+			"drops": [],
+			"shortcuts": [],
+			"clue_seen": {},
+		})
+
+
+func _save_floor_state() -> void:
+	if floor_states.is_empty() or floor_number < 1 or floor_number > floor_states.size():
+		return
+	var state: Dictionary = floor_states[floor_number - 1]
+	var opened: Array = []
+	for container in containers:
+		opened.append(container.opened)
+	state["opened"] = opened
+	var guard_state: Array = []
+	for guard in guards:
+		guard_state.append({
+			"pos": guard.global_position,
+			"waypoint_index": guard.waypoint_index,
+			"pause_left": guard.pause_left,
+			"facing": guard.facing,
+		})
+	state["guards"] = guard_state
+	var camera_state: Array = []
+	for camera in cameras:
+		camera_state.append({"scouted": camera.scouted, "breaker_off": camera.breaker_off})
+	state["cameras"] = camera_state
+	state["scouted"] = scouted.duplicate()
+	state["clue_seen"] = clue_seen.duplicate()
+	var drops: Array = []
+	for drop in dropped_items:
+		if drop != null and is_instance_valid(drop):
+			drops.append({"pos": drop.global_position, "item": drop.item.duplicate(), "scouted": drop.scouted})
+	state["drops"] = drops
+	var shortcut_state: Array = []
+	for shortcut in shortcuts:
+		shortcut_state.append({"used": shortcut.used, "scouted": shortcut.scouted})
+	state["shortcuts"] = shortcut_state
+	var stair_state: Array = []
+	for stair in stair_nodes:
+		stair_state.append(stair.scouted)
+	state["stairs"] = stair_state
+	state["vault_scouted"] = grand_vault != null and is_instance_valid(grand_vault) and grand_vault.scouted
+	var clue_scouted: Array = []
+	for clue in clue_nodes:
+		clue_scouted.append(clue != null and is_instance_valid(clue) and clue.scouted)
+	state["clue_scouted"] = clue_scouted
+
+
+func _show_floor(floor_n: int, restore: bool) -> void:
+	floor_number = floor_n
+	var state: Dictionary = floor_states[floor_n - 1]
+	current_layout = state["layout"]
+	map.load_layout(current_layout)
+	if wall_layer:
+		wall_layer.queue_redraw()
+	scouted = state.get("scouted", {}).duplicate()
+	clue_seen = state.get("clue_seen", {}).duplicate()
+	if containers.size() == 8:
+		_configure_containers()
+	else:
+		_rebuild_containers()
+	if restore:
+		var opened: Array = state.get("opened", [])
+		for i in mini(opened.size(), containers.size()):
+			containers[i].opened = bool(opened[i])
+			containers[i].queue_redraw()
+	_rebuild_guards()
+	if restore:
+		var guard_state: Array = state.get("guards", [])
+		for i in mini(guard_state.size(), guards.size()):
+			guards[i].global_position = guard_state[i]["pos"]
+			guards[i].waypoint_index = int(guard_state[i]["waypoint_index"])
+			guards[i].pause_left = float(guard_state[i]["pause_left"])
+			guards[i].facing = guard_state[i]["facing"]
+	_rebuild_cameras()
+	if cameras_disabled:
+		for camera in cameras:
+			camera.set_breaker_off(true)
+	_rebuild_shortcuts()
+	if restore:
+		var shortcut_state: Array = state.get("shortcuts", [])
+		for i in mini(shortcut_state.size(), shortcuts.size()):
+			shortcuts[i].scouted = bool(shortcut_state[i]["scouted"])
+			if bool(shortcut_state[i]["used"]):
+				shortcuts[i].mark_used()
+	_rebuild_stairs()
+	if restore:
+		var stair_state: Array = state.get("stairs", [])
+		for i in mini(stair_state.size(), stair_nodes.size()):
+			stair_nodes[i].scouted = bool(stair_state[i])
+	_clear_drops()
+	if restore:
+		for drop_data in state.get("drops", []):
+			var drop := Node2D.new()
+			drop.set_script(load("res://scripts/dropped_loot.gd"))
+			drops_root.add_child(drop)
+			drop.setup(drop_data["pos"], drop_data["item"])
+			drop.scouted = bool(drop_data["scouted"])
+			dropped_items.append(drop)
+	van.visible = floor_n == 1
+	_rebuild_props()
+	_rebuild_vault_and_clues()
+	toast_queue.clear()
+	toast_left = 0.0
+	hud.set_toast("")
+	if alarm_started:
+		for guard in guards:
+			guard.set_alarm_mode(true)
+		for camera in cameras:
+			camera.set_alarm_mode(true)
+	_apply_lens()
+
+
+func _rebuild_props() -> void:
+	if props_root == null:
+		return
+	var building := int(current_layout.get("building", run_state.job_number))
+	props_root.rebuild(building, floor_number)
+	if prop_fog:
+		prop_fog.set_props(props_root.props, building == 1)
+
+
+func _rebuild_stairs() -> void:
+	for stair in stair_nodes:
+		if stair != null and is_instance_valid(stair):
+			stair.queue_free()
+	stair_nodes.clear()
+	for data in current_layout.get("stairs", []):
+		var stair := Node2D.new()
+		stair.set_script(load("res://scripts/stairs.gd"))
+		stairs_root.add_child(stair)
+		stair.setup(str(data["dir"]), data["pos"])
+		stair.set_meta("data", data)
+		stair_nodes.append(stair)
+
+
+func _build_vault_state(job_number: int) -> void:
+	var seed := run_state.vault_seed(job_number)
+	vault_code = VaultCode.code_for(seed)
+	var floor1: Dictionary = Layouts.for_floor(job_number, 1)
+	var floor2: Dictionary = Layouts.for_floor(job_number, 2)
+	vault_clues = [VaultCode.pick_clue(seed, floor1.get("clue_spots", []), floor2.get("clue_spots", []))]
+	vault_opened = false
+	vault_looted = false
+	code_found = false
+	clue_intro_shown = false
+
+
+func _rebuild_vault_and_clues() -> void:
+	if grand_vault != null and is_instance_valid(grand_vault):
+		grand_vault.queue_free()
+	grand_vault = null
+	for clue in clue_nodes:
+		if clue != null and is_instance_valid(clue):
+			clue.queue_free()
+	clue_nodes.clear()
+	if floor_number == 3 and current_layout.has("vault_pos"):
+		grand_vault = Node2D.new()
+		grand_vault.set_script(load("res://scripts/grand_vault.gd"))
+		add_child(grand_vault)
+		grand_vault.z_index = 1
+		grand_vault.setup(current_layout["vault_pos"])
+		grand_vault.opened = vault_opened
+		if floor_states.size() >= floor_number:
+			grand_vault.scouted = bool(floor_states[floor_number - 1].get("vault_scouted", false))
+	var saved_clue_scouted: Array = []
+	if floor_states.size() >= floor_number:
+		saved_clue_scouted = floor_states[floor_number - 1].get("clue_scouted", [])
+	for clue in vault_clues:
+		if int(clue["floor"]) != floor_number:
+			continue
+		var node := Node2D.new()
+		node.set_script(load("res://scripts/code_clue.gd"))
+		add_child(node)
+		node.z_index = 1
+		node.setup(clue["pos"])
+		node.read = bool(clue["read"])
+		if clue_nodes.size() < saved_clue_scouted.size():
+			node.scouted = bool(saved_clue_scouted[clue_nodes.size()])
+		clue_nodes.append(node)
+
+
+func _vault_tracker_text() -> String:
+	if not _job_active():
+		return ""
+	if vault_opened:
+		return "VAULT: OPEN"
+	if code_found:
+		return "VAULT CODE: %s" % VaultCode.format_code(vault_code)
+	return "VAULT CODE: ???"
+
+
+func _keypad_note_text() -> String:
+	if _clue_was_read():
+		return "VAULT CODE: %s" % VaultCode.format_code(vault_code)
+	return "CODE UNKNOWN"
+
+
+func _clue_was_read() -> bool:
+	return vault_clues.size() == 1 and bool(vault_clues[0]["read"])
+
+
+func _vault_code_complete() -> bool:
+	return code_found or vault_opened
+
+
+func _near_vault() -> bool:
+	if grand_vault == null or not is_instance_valid(grand_vault) or vault_opened:
+		return false
+	return player.global_position.distance_to(grand_vault.global_position) <= HeistConfig.VAULT_RANGE
+
+
+func _nearest_clue() -> Node2D:
+	var best: Node2D = null
+	var best_dist := HeistConfig.CLUE_RANGE
+	for clue in clue_nodes:
+		if clue == null or not is_instance_valid(clue):
+			continue
+		var dist := player.global_position.distance_to(clue.global_position)
+		if dist <= best_dist:
+			best_dist = dist
+			best = clue
+	return best
+
+
+func _try_read_clue() -> bool:
+	var clue := _nearest_clue()
+	if clue == null:
+		return false
+	for data in vault_clues:
+		if int(data["floor"]) == floor_number and Vector2(data["pos"]).distance_to(clue.global_position) < 1.0:
+			data["read"] = true
+			clue.read = true
+			code_found = true
+			clue.queue_redraw()
+			_queue_toast("VAULT CODE FOUND: %s" % VaultCode.format_code(vault_code), HeistConfig.CLUE_TOAST_TIME)
+			return true
+	return false
+
+
+func _try_open_keypad() -> bool:
+	if phase == Phase.CASING or not _near_vault():
+		return false
+	keypad_open = true
+	keypad.open_keypad(_keypad_note_text())
+	return true
+
+
+func close_keypad() -> void:
+	keypad_open = false
+	if keypad:
+		keypad.close_keypad()
+
+
+func submit_vault_code(code: String) -> bool:
+	if code.length() < 3:
+		if keypad:
+			keypad.show_short()
+		return false
+	if code == vault_code:
+		_crack_vault()
+		return true
+	_wrong_vault_code()
+	return false
+
+
+func _on_keypad_digit(digit: int) -> void:
+	if keypad_open:
+		keypad.type_digit(digit)
+
+
+func _on_keypad_clear() -> void:
+	if keypad_open:
+		keypad.clear_entry()
+
+
+func _on_keypad_enter() -> void:
+	if keypad_open:
+		submit_vault_code(keypad.entry)
+
+
+func _handle_keypad_input(event: InputEvent) -> bool:
+	if event.is_action_pressed("restart"):
+		return false
+	if event.is_action_pressed("pause"):
+		close_keypad()
+		return true
+	if event is InputEventKey and event.pressed and not event.echo:
+		var key: InputEventKey = event
+		var digit := _digit_from_key(key)
+		if digit >= 0:
+			keypad.type_digit(digit)
+			return true
+		if key.keycode == KEY_BACKSPACE:
+			keypad.backspace()
+			return true
+		if key.keycode == KEY_ENTER or key.keycode == KEY_KP_ENTER:
+			submit_vault_code(keypad.entry)
+			return true
+	return true
+
+
+func _digit_from_key(key: InputEventKey) -> int:
+	if key.keycode >= KEY_0 and key.keycode <= KEY_9:
+		return key.keycode - KEY_0
+	if key.keycode >= KEY_KP_0 and key.keycode <= KEY_KP_9:
+		return key.keycode - KEY_KP_0
+	return -1
+
+
+func _crack_vault() -> void:
+	close_keypad()
+	vault_opened = true
+	code_found = true
+	if grand_vault:
+		grand_vault.opened = true
+		grand_vault.queue_redraw()
+	var payout := int(HeistConfig.VAULT_PAYOUTS[run_state.job_number])
+	vault_banner_left = HeistConfig.VAULT_BANNER_TIME
+	if player.has_room_for(HeistConfig.VAULT_SLOTS):
+		player.add_loot(payout, HeistConfig.VAULT_SLOTS)
+		_spawn_cash_pop(player.global_position, payout)
+	elif not player.is_overloaded():
+		player.take_greed_carry({"kind": "vault", "cash": payout, "slots": HeistConfig.VAULT_SLOTS})
+		_queue_toast(HeistConfig.TOAST_OVERLOADED, HeistConfig.OVERLOAD_TOAST_TIME)
+		_spawn_cash_pop(player.global_position, payout)
+	else:
+		var drop := Node2D.new()
+		drop.set_script(load("res://scripts/dropped_loot.gd"))
+		drops_root.add_child(drop)
+		drop.setup(player.global_position, {"kind": "vault", "cash": payout, "slots": HeistConfig.VAULT_SLOTS})
+		dropped_items.append(drop)
+		_queue_toast(HeistConfig.VAULT_DROP_TOAST, HeistConfig.CLUE_TOAST_TIME)
+	vault_looted = true
+	if not alarm_started:
+		start_alarm()
+	_refresh_hud()
+
+
+func _wrong_vault_code() -> void:
+	if keypad:
+		keypad.show_wrong()
+	vault_wrong_left = HeistConfig.VAULT_WRONG_CLEAR
+	vault_ping_left = HeistConfig.VAULT_PING_TIME
+	if grand_vault == null:
+		return
+	for guard in guards:
+		if guard.global_position.distance_to(grand_vault.global_position) <= HeistConfig.VAULT_PING_RADIUS:
+			guard.investigate(grand_vault.global_position)
+	_redraw_fx()
+
+
+func _tick_vault_fx(delta: float) -> void:
+	if vault_banner_left > 0.0:
+		vault_banner_left = maxf(0.0, vault_banner_left - delta)
+	if vault_ping_left > 0.0:
+		vault_ping_left = maxf(0.0, vault_ping_left - delta)
+		_redraw_fx()
+	if grand_vault != null and is_instance_valid(grand_vault):
+		grand_vault.tick_vault(delta)
+	for clue in clue_nodes:
+		if clue != null and is_instance_valid(clue):
+			clue.tick_clue(delta)
+
+
+func latch_is_blocking() -> bool:
+	for shortcut in shortcuts:
+		if shortcut != null and shortcut.kind == "latch":
+			return shortcut.is_blocking()
+	return false
