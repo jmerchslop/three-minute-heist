@@ -25,7 +25,7 @@ var bag_tier_name: String = "STANDARD BAG"
 
 func _ready() -> void:
 	collision_layer = 2
-	collision_mask = 1
+	collision_mask = 1 | HeistConfig.PROP_LAYER
 	motion_mode = MOTION_MODE_FLOATING
 	var shape := CollisionShape2D.new()
 	var circle := CircleShape2D.new()

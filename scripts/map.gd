@@ -9,7 +9,7 @@ var layout: Dictionary = {}
 var cable_mode: String = "hidden"
 var junction_mode: String = "hidden"
 var dust_mode: String = "hidden"
-var hatch_tile_preview: bool = false
+var code_hatch_preview: bool = false
 
 
 func _ready() -> void:
@@ -114,7 +114,7 @@ func draw_walls_on(item: CanvasItem) -> void:
 			continue
 		if rect.end.x > HeistConfig.VIEW_WIDTH or rect.end.y > HeistConfig.VIEW_HEIGHT:
 			continue
-		ArtPack.draw_tiled(item, ArtPack.WALL_TILE, rect)
+		ArtPack.draw_tiled(item, ArtPack.wall_for_layout(layout_id()), rect)
 		item.draw_rect(rect, HeistConfig.COLOR_BLUEPRINT_WALL, false, 2.0)
 
 
@@ -160,13 +160,21 @@ func _draw_landing_buffer() -> void:
 	draw_arc(landing, radius, 0.0, TAU, 48, Color(0.62, 0.82, 0.95, 0.85), 2.0)
 
 
-func set_hatch_tile_preview(enabled: bool) -> void:
-	hatch_tile_preview = enabled
+func set_code_hatch_preview(enabled: bool) -> void:
+	code_hatch_preview = enabled
 	queue_redraw()
 
 
+func uses_hatch_tile() -> bool:
+	return ArtPack.HATCH_TILE != null and not code_hatch_preview
+
+
+func wall_texture() -> Texture2D:
+	return ArtPack.wall_for_layout(layout_id())
+
+
 func _draw_hatch(rect: Rect2) -> void:
-	if hatch_tile_preview:
+	if uses_hatch_tile():
 		ArtPack.draw_tiled(self, ArtPack.HATCH_TILE, rect)
 		return
 	var step := 14.0

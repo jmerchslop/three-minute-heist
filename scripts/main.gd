@@ -48,6 +48,8 @@ var fog: CanvasLayer
 var scouted: Dictionary = {}
 var memory_layer: Node2D
 var wall_layer: Node2D
+var props_root: Node2D
+var prop_fog: CanvasLayer
 var shortcuts_root: Node2D
 var drops_root: Node2D
 var shortcuts: Array = []
@@ -117,6 +119,16 @@ func _ready() -> void:
 	wall_layer.z_index = 3
 	wall_layer.map = map
 	add_child(wall_layer)
+	props_root = Node2D.new()
+	props_root.name = "Props"
+	props_root.set_script(load("res://scripts/prop_layer.gd"))
+	props_root.z_index = 1
+	add_child(props_root)
+	move_child(props_root, containers_root.get_index())
+	prop_fog = CanvasLayer.new()
+	prop_fog.name = "PropFog"
+	prop_fog.set_script(load("res://scripts/prop_fog_layer.gd"))
+	add_child(prop_fog)
 	effects_root.z_index = 4
 	cameras_root.z_index = 5
 	guards_root.z_index = 6
@@ -160,7 +172,7 @@ func _input(event: InputEvent) -> void:
 
 func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_F9 and OS.is_debug_build():
-		map.set_hatch_tile_preview(not map.hatch_tile_preview)
+		map.set_code_hatch_preview(not map.code_hatch_preview)
 		get_viewport().set_input_as_handled()
 		return
 	if event.is_action_pressed("restart"):
@@ -1173,6 +1185,15 @@ func _redraw_fx() -> void:
 		fx_overlay.queue_redraw()
 
 
+func prop_sight_state(index: int) -> String:
+	if props_root == null or index < 0 or index >= props_root.props.size():
+		return ""
+	var prop: Dictionary = props_root.props[index]
+	if is_in_player_sight(prop["pos"]):
+		return "full"
+	return "grey"
+
+
 func is_in_player_sight(point: Vector2) -> bool:
 	if fog == null or player == null:
 		return true
@@ -1191,6 +1212,8 @@ func _update_fog() -> void:
 	if fog == null:
 		return
 	fog.rebuild(player, map.get_wall_rects())
+	if prop_fog:
+		prop_fog.apply_polygon(fog.polygon)
 	_scout_clues()
 	_apply_live_visibility()
 	_apply_clue_draw_modes()
@@ -1845,6 +1868,7 @@ func _show_floor(floor_n: int, restore: bool) -> void:
 			drop.scouted = bool(drop_data["scouted"])
 			dropped_items.append(drop)
 	van.visible = floor_n == 1
+	_rebuild_props()
 	_rebuild_vault_and_clues()
 	toast_queue.clear()
 	toast_left = 0.0
@@ -1855,6 +1879,15 @@ func _show_floor(floor_n: int, restore: bool) -> void:
 		for camera in cameras:
 			camera.set_alarm_mode(true)
 	_apply_lens()
+
+
+func _rebuild_props() -> void:
+	if props_root == null:
+		return
+	var building := int(current_layout.get("building", run_state.job_number))
+	props_root.rebuild(building, floor_number)
+	if prop_fog:
+		prop_fog.set_props(props_root.props, building == 1)
 
 
 func _rebuild_stairs() -> void:

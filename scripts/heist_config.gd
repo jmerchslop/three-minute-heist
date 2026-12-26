@@ -410,6 +410,20 @@ const COLOR_CLUE := Color(0.98, 0.76, 0.30)
 const COLOR_KEYPAD_NAVY := Color(0.08, 0.12, 0.22)
 const COLOR_KEYPAD_BAD := Color(0.90, 0.25, 0.25)
 
+# Pack 3 props and floors
+const PROP_LAYER := 16
+const PROP_INSET := 2.0
+const PROP_DOOR_CLEAR := 24.0
+const PROP_STAIR_CLEAR := 48.0
+const PROP_CONTAINER_FRONT := 40.0
+const PROP_SHORTCUT_CLEAR := 40.0
+const PROP_CLUE_CLEAR := 32.0
+const PROP_PATROL_CLEAR := 20.0
+const PROP_WALK_GAP := 40.0
+const PROP_GREY_BRIGHTNESS := 0.80
+const PROP_GREY_BANK_BRIGHTNESS := 0.62
+const MARBLE_BACKING := Color(0.0, 0.0, 0.0, 0.35)
+
 const FLOOR_GUARDS := [
 	[],
 	[1, 1, 1],

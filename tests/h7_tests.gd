@@ -90,13 +90,13 @@ func test_container_sprites() -> void:
 
 func test_floor_tiles_per_job() -> void:
 	await load_main()
-	_check(main.map.floor_texture() == ArtPack.FLOOR_BANK, "Job 1 loads floor_bank")
+	_check(main.map.floor_texture() == ArtPack.FLOOR_BANK_MARBLE, "Job 1 loads floor_bank_marble")
 	main.run_state.job_number = 2
 	main.reset_heist()
-	_check(main.map.floor_texture() == ArtPack.FLOOR_GALLERY, "Job 2 loads floor_gallery")
+	_check(main.map.floor_texture() == ArtPack.FLOOR_GALLERY_HARDWOOD, "Job 2 loads floor_gallery_hardwood")
 	main.run_state.job_number = 3
 	main.reset_heist()
-	_check(main.map.floor_texture() == ArtPack.FLOOR_VAULT, "Job 3 loads floor_vault")
+	_check(main.map.floor_texture() == ArtPack.FLOOR_VAULT_DECK, "Job 3 loads floor_vault_deck")
 
 
 func test_guard_camera_van_sprites() -> void:

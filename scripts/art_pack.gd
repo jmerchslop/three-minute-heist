@@ -54,6 +54,13 @@ const UPGRADE_ADRENALINE := preload("res://assets/sprites/icon_upgrade_adrenalin
 const UPGRADE_JAMMER := preload("res://assets/sprites/icon_upgrade_jammer.png")
 const UPGRADE_LENS := preload("res://assets/sprites/icon_upgrade_lens.png")
 
+const FLOOR_BANK_MARBLE := preload("res://assets/sprites/floor_bank_marble.png")
+const FLOOR_GALLERY_HARDWOOD := preload("res://assets/sprites/floor_gallery_hardwood.png")
+const FLOOR_VAULT_DECK := preload("res://assets/sprites/floor_vault_deck.png")
+const WALL_BANK := preload("res://assets/sprites/wall_bank.png")
+const WALL_GALLERY := preload("res://assets/sprites/wall_gallery.png")
+const WALL_VAULT := preload("res://assets/sprites/wall_vault.png")
+
 const SIZE_THIEF := Vector2(44.0, 44.0)
 const SIZE_GUARD := Vector2(44.0, 44.0)
 const SIZE_CAMERA := Vector2(36.0, 36.0)
@@ -89,10 +96,22 @@ const SIZE_CODE_NOTE := Vector2(160.0, 56.0)
 
 static func floor_for_layout(layout_id: String) -> Texture2D:
 	if layout_id.begins_with("art_gallery"):
-		return FLOOR_GALLERY
+		return FLOOR_GALLERY_HARDWOOD
 	if layout_id.begins_with("vault_hq"):
-		return FLOOR_VAULT
-	return FLOOR_BANK
+		return FLOOR_VAULT_DECK
+	return FLOOR_BANK_MARBLE
+
+
+static func wall_for_layout(layout_id: String) -> Texture2D:
+	if layout_id.begins_with("art_gallery"):
+		return WALL_GALLERY
+	if layout_id.begins_with("vault_hq"):
+		return WALL_VAULT
+	return WALL_BANK
+
+
+static func prop_texture(file_name: String) -> Texture2D:
+	return load("res://assets/sprites/%s" % file_name)
 
 
 static func draw_centered(item: CanvasItem, texture: Texture2D, size: Vector2, rotation: float = 0.0, modulate: Color = Color.WHITE) -> void:
