@@ -610,7 +610,7 @@ func _rebuild_containers() -> void:
 
 func _configure_containers() -> void:
 	var job: Dictionary = HeistConfig.job_data(run_state.job_number)
-	var payout: float = float(job["payout"])
+	var payout: float = float(job["payout"]) * HeistConfig.floor_loot_mult(floor_number)
 	var hold_mult: float = run_state.hold_multiplier()
 	if containers.is_empty():
 		_add_container(LootContainer.Kind.MAIN_WIRED, current_layout["main_safe"], payout, hold_mult)
@@ -919,7 +919,8 @@ func _distance_to_segment(point: Vector2, a: Vector2, b: Vector2) -> float:
 
 
 func _cable_toast() -> String:
-	var payout := HeistConfig.round_payout(HeistConfig.MAIN_SAFE_CASH, float(HeistConfig.job_data(run_state.job_number)["payout"]))
+	var payout_mult := float(HeistConfig.job_data(run_state.job_number)["payout"]) * HeistConfig.floor_loot_mult(floor_number)
+	var payout := HeistConfig.round_payout(HeistConfig.MAIN_SAFE_CASH, payout_mult)
 	return "CLUE: Yellow cable leads to the Main Wired Safe ($%s)!" % _format_cash(payout)
 
 

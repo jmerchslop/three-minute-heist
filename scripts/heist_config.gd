@@ -393,7 +393,8 @@ const VAULT_RANGE := 40.0
 const CLUE_RANGE := 40.0
 const VAULT_DISPLAY := Vector2(70.0, 70.0)
 const VAULT_SLOTS := 1
-const VAULT_PAYOUTS := [0, 2500, 4000, 6000]
+const VAULT_PAYOUTS := [0, 7500, 12000, 18000]
+const FLOOR_LOOT_MULT := [1.0, 1.0, 1.5, 2.0]
 const VAULT_PING_RADIUS := 220.0
 const VAULT_PING_TIME := 0.8
 const VAULT_WRONG_CLEAR := 0.6
@@ -441,6 +442,11 @@ const FLOOR_CAMERAS := [
 static func job_data(job_number: int) -> Dictionary:
 	var index := clampi(job_number, 1, JOB_COUNT)
 	return JOBS[index]
+
+
+static func floor_loot_mult(floor_number: int) -> float:
+	var index := clampi(floor_number, 1, 3)
+	return float(FLOOR_LOOT_MULT[index])
 
 
 static func round_payout(base_cash: int, multiplier: float) -> int:
