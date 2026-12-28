@@ -82,6 +82,9 @@ var clue_nodes: Array = []
 var keypad: CanvasLayer
 var keypad_open: bool = false
 var dialogue: CanvasLayer
+var audio: Node
+var last_countdown_second: int = -1
+var last_detection: float = 0.0
 var vault_banner_left: float = 0.0
 var vault_ping_left: float = 0.0
 var vault_wrong_left: float = 0.0
@@ -162,6 +165,11 @@ func _ready() -> void:
 	dialogue.set_script(load("res://scripts/dialogue_box.gd"))
 	dialogue.name = "DialogueBox"
 	add_child(dialogue)
+	audio = Node.new()
+	audio.name = "AudioManager"
+	audio.set_script(load("res://scripts/audio_manager.gd"))
+	add_child(audio)
+	player.footstep.connect(_on_player_footstep)
 	drops_root = Node2D.new()
 	drops_root.name = "DroppedLoot"
 	drops_root.z_index = 2
@@ -278,6 +286,8 @@ func simulate(delta: float) -> void:
 	_update_fog()
 	_update_detection(delta)
 	_update_timers(delta)
+	_tick_audio(delta)
+	_sync_crack_loop()
 	_try_casing_prompts()
 	_check_clues()
 	_check_countdown_bust()
@@ -306,11 +316,13 @@ func reset_heist() -> void:
 func go_to_next_heist() -> void:
 	if phase != Phase.SHOP:
 		return
+	_play("ui_click", -6.0)
 	if run_state.job_number >= HeistConfig.JOB_COUNT:
 		return
 	van_shop.close_shop()
 	run_state.job_number += 1
 	_load_job(run_state.job_number, true, false)
+	_play("shop_next_heist")
 
 
 func open_shop() -> void:
@@ -321,7 +333,10 @@ func open_shop() -> void:
 
 
 func set_paused(value: bool) -> void:
+	var changed := paused != value
 	paused = value
+	if changed and audio:
+		audio.set_audio_paused(paused)
 	pause_layer.set_paused_visible(paused)
 	if paused:
 		mask_hold = 0.0
@@ -337,7 +352,9 @@ func mask_up() -> void:
 	going_criminal_left = HeistConfig.GO_CRIMINAL_BANNER_TIME
 	mask_hold = 0.0
 	_apply_lens()
+	_play("go_criminal")
 	if any_guard_sees_player() or any_camera_sees_player():
+		_play("spotted_alarm")
 		start_alarm()
 	_refresh_hud()
 
@@ -345,6 +362,9 @@ func mask_up() -> void:
 func start_alarm() -> void:
 	if alarm_started:
 		return
+	_play("alarm_start")
+	if audio:
+		audio.start_siren()
 	if phase == Phase.CASING:
 		player.set_masked(true)
 	alarm_started = true
@@ -381,12 +401,25 @@ func finish_container(container: Node2D) -> void:
 		container.crack_progress = 0.0
 		player.cracking = false
 		player.crack_target = null
+		_play("bag_full")
 		return
+	var became_overloaded: bool = player.is_overloaded()
 	container.opened = true
 	container.crack_progress = 0.0
 	container.queue_redraw()
 	player.cracking = false
 	player.crack_target = null
+	if audio:
+		audio.stop_crack()
+	if container.kind == LootContainer.Kind.DRAWER:
+		_play("drawer_open")
+	elif container.wired:
+		_play("main_safe_open")
+	else:
+		_play("safe_open")
+	_play("loot_cash", -4.0)
+	if became_overloaded:
+		_play("greed_overload", -3.0)
 	_spawn_cash_pop(container.global_position, container.cash_value)
 	if container.wired:
 		start_alarm()
@@ -400,12 +433,15 @@ func try_escape() -> bool:
 	if player.bag_cash < 1:
 		grab_loot_left = 1.0
 		hud.show_message("GRAB SOME LOOT FIRST")
+		_play("denied")
 		return false
 	last_greed_bonus = 0
 	if player.is_overloaded():
 		last_greed_bonus = HeistConfig.greed_bonus(int(player.overloaded_item["cash"]))
 	last_take = player.bag_cash + last_greed_bonus
 	run_state.bank_escape(last_take)
+	_stop_job_audio()
+	_play("van_escape")
 	countdown_running = false
 	map.set_lens_active(false)
 	if run_state.job_number >= HeistConfig.JOB_COUNT:
@@ -423,6 +459,7 @@ func force_bust() -> void:
 		return
 	close_keypad()
 	phase = Phase.BUSTED
+	_stop_job_audio()
 	countdown_running = false
 	map.set_lens_active(false)
 	var total: int = run_state.banked_cash + player.bag_cash
@@ -442,6 +479,7 @@ func use_smoke() -> bool:
 	effects_root.add_child(cloud)
 	cloud.setup(player.global_position)
 	smoke_clouds.append(cloud)
+	_play("smoke_throw")
 	_refresh_hud()
 	return true
 
@@ -455,9 +493,13 @@ func use_emp() -> bool:
 		return false
 	emp_ring_left = HeistConfig.EMP_EXPAND_TIME
 	emp_ring_radius = 0.0
-	_disable_cameras_in_pulse()
+	var disabled_camera := _disable_cameras_in_pulse()
+	_play("emp_pulse")
+	if disabled_camera:
+		_play("camera_disabled")
 	if alarm_started and countdown_running:
 		countdown_pause_left = HeistConfig.EMP_COUNTDOWN_PAUSE
+		_play("countdown_paused")
 	_refresh_hud()
 	return true
 
@@ -629,6 +671,12 @@ func _load_job(job_number: int, rebuild_actors: bool, restore_charges: bool) -> 
 	hud.show_message("")
 	hud.set_toast("")
 	_refresh_hud()
+	player.reset_footsteps()
+	last_countdown_second = -1
+	last_detection = 0.0
+	if audio:
+		audio.stop_all()
+		audio.start_ambience(_ambience_for_job(job_number))
 
 
 func _rebuild_containers() -> void:
@@ -792,6 +840,8 @@ func _update_crack(delta: float, playing: bool) -> void:
 	var holding := Input.is_action_pressed("interact")
 	if target != null and not player.has_room_for(target.slot_cost) and player.is_overloaded():
 		holding = false
+		if Input.is_action_just_pressed("interact"):
+			_play("bag_full")
 	if target == null or not holding:
 		if player.crack_target != null:
 			player.crack_target.crack_progress = 0.0
@@ -853,15 +903,21 @@ func _update_detection(delta: float) -> void:
 	var seen := false
 	if is_detection_allowed():
 		seen = any_guard_sees_player() or any_camera_sees_player()
+	var detection_before: float = player.detection
 	player.update_detection(delta, seen)
+	if detection_before <= 0.0 and player.detection > 0.0:
+		_play("detect_start")
+	last_detection = player.detection
 	for guard in guards:
 		guard.set_detection_tint(player.detection)
 	for camera in cameras:
 		camera.set_detecting(is_detection_allowed() and camera.can_see(player))
 	if player.detection >= 1.0:
 		if phase == Phase.CASING or phase == Phase.MASKED_UP:
+			_play("spotted_alarm")
 			start_alarm()
 		elif phase == Phase.ALARM:
+			_play("caught")
 			force_bust()
 
 
@@ -886,6 +942,7 @@ func _update_timers(delta: float) -> void:
 		countdown_pause_left = maxf(0.0, countdown_pause_left - delta)
 	elif countdown_running and phase == Phase.ALARM:
 		countdown = maxf(0.0, countdown - delta)
+		_tick_countdown_audio()
 
 
 func _try_casing_prompts() -> void:
@@ -896,10 +953,14 @@ func _try_casing_prompts() -> void:
 	if van.player_inside(player):
 		casing_prompt_text = "GO CRIMINAL FIRST"
 		casing_prompt_left = HeistConfig.CASING_PROMPT_TIME
+		_play("denied")
 		return
+	if _near_vault():
+		_play("denied")
 	if _nearest_shortcut() != null or _nearest_closed_container() != null:
 		casing_prompt_text = "HOLD SPACE TO GO CRIMINAL FIRST"
 		casing_prompt_left = HeistConfig.CASING_PROMPT_TIME
+		_play("denied")
 
 
 func _try_van_escape() -> void:
@@ -916,6 +977,7 @@ func _check_countdown_bust() -> void:
 		return
 	if van.player_inside(player) and player.bag_cash >= 1:
 		return
+	_play("time_up")
 	force_bust()
 
 
@@ -1002,6 +1064,7 @@ func _queue_clue(clue_id: String, text: String) -> void:
 	if clue_seen.has(clue_id):
 		return
 	clue_seen[clue_id] = true
+	_play("clue_found")
 	_queue_toast(text, HeistConfig.CLUE_TOAST_TIME)
 
 
@@ -1064,7 +1127,8 @@ func _tick_effects(delta: float) -> void:
 		_redraw_fx()
 
 
-func _disable_cameras_in_pulse() -> void:
+func _disable_cameras_in_pulse() -> bool:
+	var disabled_any := false
 	for camera in cameras:
 		var dist := player.global_position.distance_to(camera.global_position)
 		if dist > HeistConfig.EMP_RADIUS:
@@ -1072,6 +1136,8 @@ func _disable_cameras_in_pulse() -> void:
 		if not Vision.has_line_of_sight(player, camera.global_position):
 			continue
 		camera.disable_for(HeistConfig.EMP_DISABLE_TIME)
+		disabled_any = true
+	return disabled_any
 
 
 func _clear_effects() -> void:
@@ -1199,19 +1265,27 @@ func _refresh_world_prompt() -> void:
 
 
 func _on_shop_buy(index: int) -> void:
-	van_shop.buy_offer(index)
+	_play("ui_click", -6.0)
+	if van_shop.buy_offer(index):
+		_play("shop_buy")
 
 
 func _on_shop_reroll() -> void:
-	van_shop.reroll()
+	_play("ui_click", -6.0)
+	if van_shop.reroll():
+		_play("shop_reroll")
 
 
 func _on_shop_buy_smoke() -> void:
-	van_shop.buy_smoke()
+	_play("ui_click", -6.0)
+	if van_shop.buy_smoke():
+		_play("shop_buy")
 
 
 func _on_shop_buy_emp() -> void:
-	van_shop.buy_emp()
+	_play("ui_click", -6.0)
+	if van_shop.buy_emp():
+		_play("shop_buy")
 
 
 func _redraw_fx() -> void:
@@ -1413,6 +1487,7 @@ func drop_greed() -> bool:
 	drops_root.add_child(drop)
 	drop.setup(player.global_position, item)
 	dropped_items.append(drop)
+	_play("greed_drop")
 	_update_fog()
 	_refresh_hud()
 	return true
@@ -1433,8 +1508,11 @@ func try_pickup(drop: Node2D = null) -> bool:
 	elif not player.is_overloaded():
 		player.take_greed_carry(item)
 		_queue_toast(HeistConfig.TOAST_OVERLOADED, HeistConfig.OVERLOAD_TOAST_TIME)
+		_play("greed_overload", -3.0)
 	else:
+		_play("bag_full")
 		return false
+	_play("greed_pickup")
 	_spawn_cash_pop(drop.global_position, cash)
 	dropped_items.erase(drop)
 	drop.queue_free()
@@ -1508,15 +1586,19 @@ func _finish_shortcut(shortcut: Node2D) -> void:
 		shortcut.mark_used()
 		_rebuild_guard_nav()
 		_queue_toast(HeistConfig.TOAST_LATCH_OPEN, HeistConfig.LATCH_TOAST_TIME)
+		_play("latch_open")
 	elif shortcut.kind == "breaker":
 		shortcut.mark_used()
 		cameras_disabled = true
 		for camera in cameras:
 			camera.set_breaker_off(true)
 		_queue_toast(HeistConfig.TOAST_CAMERAS_OFF, HeistConfig.CAMERAS_OFF_TOAST_TIME)
+		_play("breaker_flip")
 	elif shortcut.kind == "vent":
 		player.global_position = shortcut.linked_pos
 		player.velocity = Vector2.ZERO
+		player.reset_footsteps()
+		_play("vent_crawl")
 		vent_cooldown_left = HeistConfig.VENT_COOLDOWN
 		shortcut.progress = 0.0
 		_update_fog()
@@ -1729,6 +1811,10 @@ func _try_use_stairs() -> bool:
 	stair_pending = stair.get_meta("data")
 	stair_phase = "out"
 	stair_fade_left = HeistConfig.STAIR_FADE_TIME
+	if int(stair_pending["to_floor"]) > floor_number:
+		_play("stairs_up")
+	else:
+		_play("stairs_down")
 	return true
 
 
@@ -1756,6 +1842,7 @@ func _arrive_from_stairs() -> void:
 	var landing: Vector2 = stair_pending["landing"]
 	_show_floor(dest, true)
 	player.global_position = landing
+	player.reset_footsteps()
 	var away := landing - Vector2(stair_pending["pos"])
 	# Face away from the stairwell we arrived beside.
 	var source := _stair_on_floor(dest, floor_number)
@@ -2053,15 +2140,20 @@ func _try_read_clue() -> bool:
 			code_found = true
 			clue.queue_redraw()
 			_queue_toast("VAULT CODE FOUND: %s" % VaultCode.format_code(vault_code), HeistConfig.CLUE_TOAST_TIME)
+			_play("code_clue_read")
 			return true
 	return false
 
 
 func _try_open_keypad() -> bool:
-	if phase == Phase.CASING or not _near_vault():
+	if phase == Phase.CASING:
+		_play("denied")
+		return false
+	if not _near_vault():
 		return false
 	keypad_open = true
 	keypad.open_keypad(_keypad_note_text())
+	_play("keypad_open")
 	return true
 
 
@@ -2085,7 +2177,7 @@ func submit_vault_code(code: String) -> bool:
 
 func _on_keypad_digit(digit: int) -> void:
 	if keypad_open:
-		keypad.type_digit(digit)
+		_type_keypad_digit(digit)
 
 
 func _on_keypad_clear() -> void:
@@ -2108,7 +2200,7 @@ func _handle_keypad_input(event: InputEvent) -> bool:
 		var key: InputEventKey = event
 		var digit := _digit_from_key(key)
 		if digit >= 0:
-			keypad.type_digit(digit)
+			_type_keypad_digit(digit)
 			return true
 		if key.keycode == KEY_BACKSPACE:
 			keypad.backspace()
@@ -2136,11 +2228,15 @@ func _crack_vault() -> void:
 		grand_vault.queue_redraw()
 	var payout := int(HeistConfig.VAULT_PAYOUTS[run_state.job_number])
 	vault_banner_left = HeistConfig.VAULT_BANNER_TIME
+	_play("vault_open")
 	if player.has_room_for(HeistConfig.VAULT_SLOTS):
 		player.add_loot(payout, HeistConfig.VAULT_SLOTS)
+		_play("loot_cash", -4.0)
 		_spawn_cash_pop(player.global_position, payout)
 	elif not player.is_overloaded():
 		player.take_greed_carry({"kind": "vault", "cash": payout, "slots": HeistConfig.VAULT_SLOTS})
+		_play("loot_cash", -4.0)
+		_play("greed_overload", -3.0)
 		_queue_toast(HeistConfig.TOAST_OVERLOADED, HeistConfig.OVERLOAD_TOAST_TIME)
 		_spawn_cash_pop(player.global_position, payout)
 	else:
@@ -2159,6 +2255,9 @@ func _crack_vault() -> void:
 func _wrong_vault_code() -> void:
 	if keypad:
 		keypad.show_wrong()
+	_play("keypad_wrong")
+	if audio:
+		audio.play_delayed("vault_ping", 0.25)
 	vault_wrong_left = HeistConfig.VAULT_WRONG_CLEAR
 	vault_ping_left = HeistConfig.VAULT_PING_TIME
 	if grand_vault == null:
@@ -2187,3 +2286,69 @@ func latch_is_blocking() -> bool:
 		if shortcut != null and shortcut.kind == "latch":
 			return shortcut.is_blocking()
 	return false
+
+
+func _play(cue: String, volume_db: float = 0.0) -> void:
+	if audio:
+		audio.play(cue, volume_db)
+
+
+func _on_player_footstep(sneaking: bool) -> void:
+	if audio:
+		audio.play_footstep(sneaking)
+
+
+func _ambience_for_job(job_number: int) -> String:
+	if job_number == 2:
+		return "amb_art_gallery"
+	if job_number == 3:
+		return "amb_vault_hq"
+	return "amb_corner_bank"
+
+
+func _stop_job_audio() -> void:
+	if audio == null:
+		return
+	audio.stop_siren()
+	audio.stop_crack()
+	audio.fade_out_ambience(0.3)
+
+
+func _tick_audio(delta: float) -> void:
+	if audio:
+		audio.tick(delta)
+
+
+func _sync_crack_loop() -> void:
+	if audio == null:
+		return
+	if player.cracking and player.crack_target != null and _job_active() and not paused:
+		if player.crack_target.kind == LootContainer.Kind.DRAWER:
+			audio.start_crack("crack_drawer_loop")
+		else:
+			audio.start_crack("crack_safe_loop")
+	else:
+		audio.stop_crack()
+
+
+func _tick_countdown_audio() -> void:
+	if paused or countdown_pause_left > 0.0 or not countdown_running:
+		return
+	var shown := int(ceil(countdown))
+	if shown == last_countdown_second:
+		return
+	last_countdown_second = shown
+	if shown >= 1 and shown <= 30:
+		_play("countdown_tick")
+
+
+func _type_keypad_digit(digit: int) -> void:
+	var before: int = keypad.entry.length()
+	keypad.type_digit(digit)
+	if keypad.entry.length() > before:
+		_play("keypad_digit")
+
+
+func _exit_tree() -> void:
+	if audio:
+		audio.shutdown()

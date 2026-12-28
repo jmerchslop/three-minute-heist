@@ -21,6 +21,10 @@ var mask_progress: float = 0.0
 var flash_left: float = 0.0
 var overloaded_item = null
 var bag_tier_name: String = "STANDARD BAG"
+var footstep_distance: float = 0.0
+var footstep_started: bool = false
+
+signal footstep(sneaking: bool)
 
 
 func _ready() -> void:
@@ -142,12 +146,19 @@ func update_detection(delta: float, seen: bool) -> void:
 	queue_redraw()
 
 
+func reset_footsteps() -> void:
+	footstep_distance = 0.0
+	footstep_started = false
+
+
 func tick_move(delta: float, allow_move: bool) -> void:
+	var before := global_position
 	if frozen or not allow_move:
 		velocity = Vector2.ZERO
 		sneaking = Input.is_action_pressed("sneak")
 		move_and_slide()
 		queue_redraw()
+		reset_footsteps()
 		return
 
 	sneaking = Input.is_action_pressed("sneak")
@@ -160,9 +171,27 @@ func tick_move(delta: float, allow_move: bool) -> void:
 			facing = direction.normalized()
 	move_and_slide()
 	queue_redraw()
+	_track_footsteps(before)
 	# Keep delta referenced so the tick signature stays consistent.
 	if delta < 0.0:
 		pass
+
+
+func _track_footsteps(before: Vector2) -> void:
+	if cracking:
+		reset_footsteps()
+		return
+	var moved := global_position.distance_to(before)
+	if moved < 0.5:
+		reset_footsteps()
+		return
+	footstep_distance += moved
+	var spacing := 60.0 if sneaking else 66.0
+	var need := 20.0 if not footstep_started else spacing
+	if footstep_distance >= need:
+		footstep_distance = 0.0
+		footstep_started = true
+		footstep.emit(sneaking)
 
 
 func tick_flash(delta: float) -> void:
