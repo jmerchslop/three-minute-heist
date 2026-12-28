@@ -81,6 +81,7 @@ var grand_vault: Node2D
 var clue_nodes: Array = []
 var keypad: CanvasLayer
 var keypad_open: bool = false
+var dialogue: CanvasLayer
 var vault_banner_left: float = 0.0
 var vault_ping_left: float = 0.0
 var vault_wrong_left: float = 0.0
@@ -157,6 +158,10 @@ func _ready() -> void:
 	keypad.clear_pressed.connect(_on_keypad_clear)
 	keypad.enter_pressed.connect(_on_keypad_enter)
 	keypad.close_pressed.connect(close_keypad)
+	dialogue = CanvasLayer.new()
+	dialogue.set_script(load("res://scripts/dialogue_box.gd"))
+	dialogue.name = "DialogueBox"
+	add_child(dialogue)
 	drops_root = Node2D.new()
 	drops_root.name = "DroppedLoot"
 	drops_root.z_index = 2
@@ -166,12 +171,23 @@ func _ready() -> void:
 
 
 func _input(event: InputEvent) -> void:
+	if dialogue != null and dialogue.is_dialogue_open():
+		if dialogue.handle_input(event):
+			get_viewport().set_input_as_handled()
+		return
 	if keypad_open and event is InputEventKey:
 		if _handle_keypad_input(event):
 			get_viewport().set_input_as_handled()
 
 
 func _unhandled_input(event: InputEvent) -> void:
+	if dialogue != null and dialogue.is_dialogue_open():
+		get_viewport().set_input_as_handled()
+		return
+	if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_F8 and OS.is_debug_build():
+		start_conversation("preview")
+		get_viewport().set_input_as_handled()
+		return
 	if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_F9 and OS.is_debug_build():
 		map.set_code_hatch_preview(not map.code_hatch_preview)
 		get_viewport().set_input_as_handled()
@@ -200,10 +216,24 @@ func _unhandled_input(event: InputEvent) -> void:
 func _physics_process(delta: float) -> void:
 	if paused:
 		return
+	if dialogue != null and dialogue.is_dialogue_open():
+		return
 	simulate(delta)
 
 
+func start_conversation(id: String) -> bool:
+	if dialogue == null:
+		return false
+	return dialogue.start_conversation(id)
+
+
+func is_dialogue_open() -> bool:
+	return dialogue != null and dialogue.is_dialogue_open()
+
+
 func simulate(delta: float) -> void:
+	if dialogue != null and dialogue.is_dialogue_open():
+		return
 	if phase == Phase.ESCAPED:
 		escape_banner_left = maxf(0.0, escape_banner_left - delta)
 		if escape_banner_left <= 0.0:
