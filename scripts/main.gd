@@ -1893,9 +1893,10 @@ func _rebuild_guard_nav() -> void:
 	if latch_is_blocking():
 		var half := HeistConfig.LATCH_SIZE * 0.5
 		latch_rect = Rect2(HeistConfig.LATCH_POS - half, HeistConfig.LATCH_SIZE)
-	guard_nav.build(map.get_wall_rects(), latch_rect)
+	guard_nav.request_rebuild(map.get_wall_rects(), latch_rect)
 	for guard in guards:
-		guard.set_nav(guard_nav)
+		guard.nav = guard_nav
+		guard.clear_path()
 
 
 func _rebuild_props() -> void:

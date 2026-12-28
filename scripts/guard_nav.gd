@@ -11,6 +11,21 @@ var grid: AStarGrid2D
 var blockers: Array[Rect2] = []
 var cols: int = 80
 var rows: int = 45
+var pending: bool = false
+var pending_walls: Array = []
+var pending_latch: Variant = null
+
+
+func request_rebuild(wall_rects: Array, latch_rect: Variant = null) -> void:
+	pending_walls = wall_rects.duplicate()
+	pending_latch = latch_rect
+	pending = true
+
+
+func ensure_built() -> void:
+	if pending or grid == null:
+		pending = false
+		build(pending_walls, pending_latch)
 
 
 func build(wall_rects: Array, latch_rect: Variant = null) -> void:
@@ -42,10 +57,12 @@ func body_fits(pos: Vector2, radius: float = CLEARANCE) -> bool:
 
 
 func body_overlaps_wall(pos: Vector2) -> bool:
+	ensure_built()
 	return not body_fits(pos, HeistConfig.GUARD_RADIUS)
 
 
 func segment_clear(from_pos: Vector2, to_pos: Vector2) -> bool:
+	ensure_built()
 	var distance := from_pos.distance_to(to_pos)
 	if distance <= 0.001:
 		return body_fits(from_pos)
@@ -58,6 +75,7 @@ func segment_clear(from_pos: Vector2, to_pos: Vector2) -> bool:
 
 
 func closest_fit(target: Vector2) -> Vector2:
+	ensure_built()
 	if body_fits(target):
 		return target
 	var best := target
@@ -83,6 +101,7 @@ func closest_fit(target: Vector2) -> Vector2:
 
 
 func path_between(from_pos: Vector2, to_pos: Vector2) -> PackedVector2Array:
+	ensure_built()
 	var result := PackedVector2Array()
 	if grid == null:
 		return result
@@ -101,6 +120,7 @@ func path_between(from_pos: Vector2, to_pos: Vector2) -> PackedVector2Array:
 
 
 func nearest_open_cell(pos: Vector2) -> Vector2i:
+	ensure_built()
 	if grid == null:
 		return Vector2i(-1, -1)
 	var start := _cell_of(pos)

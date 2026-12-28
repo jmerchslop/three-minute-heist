@@ -61,7 +61,9 @@ func reset_guard() -> void:
 
 
 func _nudge_out_of_walls() -> void:
-	if nav != null and nav.body_overlaps_wall(global_position):
+	if nav == null or nav.pending:
+		return
+	if nav.body_overlaps_wall(global_position):
 		global_position = nav.closest_fit(global_position)
 
 
@@ -102,6 +104,9 @@ func clear_path() -> void:
 
 
 func tick_patrol(delta: float) -> void:
+	if nav != null and not frozen:
+		nav.ensure_built()
+		_nudge_out_of_walls()
 	if frozen or waypoints.is_empty():
 		velocity = Vector2.ZERO
 		stuck_time = 0.0
