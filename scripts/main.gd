@@ -225,6 +225,7 @@ func _physics_process(delta: float) -> void:
 	if paused:
 		return
 	if dialogue != null and dialogue.is_dialogue_open():
+		_tick_audio(delta)
 		return
 	simulate(delta)
 
@@ -240,6 +241,7 @@ func is_dialogue_open() -> bool:
 
 
 func simulate(delta: float) -> void:
+	_tick_audio(delta)
 	if dialogue != null and dialogue.is_dialogue_open():
 		return
 	if phase == Phase.ESCAPED:
@@ -286,7 +288,6 @@ func simulate(delta: float) -> void:
 	_update_fog()
 	_update_detection(delta)
 	_update_timers(delta)
-	_tick_audio(delta)
 	_sync_crack_loop()
 	_try_casing_prompts()
 	_check_clues()
@@ -2309,6 +2310,7 @@ func _ambience_for_job(job_number: int) -> String:
 func _stop_job_audio() -> void:
 	if audio == null:
 		return
+	audio.delayed.clear()
 	audio.stop_siren()
 	audio.stop_crack()
 	audio.fade_out_ambience(0.3)

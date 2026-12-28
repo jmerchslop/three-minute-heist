@@ -83,6 +83,7 @@ func _run_all() -> void:
 	await test_crack_vault_stairs_greed_escape()
 	await test_alarm_countdown_pause_and_bust()
 	await test_shop_sounds()
+	await test_end_of_job_ambience_and_delayed_sounds()
 	_free_main()
 
 
@@ -262,6 +263,39 @@ func test_shop_sounds() -> void:
 	main.go_to_next_heist()
 	_check(main.audio.heard("shop_next_heist"), "NEXT HEIST plays shop_next_heist")
 	_check(main.audio.ambience_cue == "amb_art_gallery", "Art Gallery starts its own ambience")
+
+
+func test_end_of_job_ambience_and_delayed_sounds() -> void:
+	await load_main()
+	main.mask_up()
+	main.player.add_loot(200, 1)
+	main.player.global_position = HeistConfig.VAN_CENTER
+	_check(main.try_escape(), "escape succeeds for the ambience fade check")
+	await _simulate_seconds(0.5)
+	_check(not main.audio.ambience_player.playing, "escape fades the building ambience out within 0.5 seconds")
+	await _simulate_seconds(HeistConfig.ESCAPE_BANNER_TIME)
+	_check(main.get_phase_name() == "SHOP", "the shop opens after the escape fade")
+	_check(not main.audio.ambience_player.playing, "the Van Shop stays silent after the ambience fade")
+
+	await load_main()
+	main.mask_up()
+	main.force_bust()
+	await _simulate_seconds(0.5)
+	_check(not main.audio.ambience_player.playing, "a bust fades the building ambience out within 0.5 seconds")
+	await _simulate_seconds(0.3)
+	_check(not main.audio.ambience_player.playing, "ambience stays stopped after a bust")
+
+	await load_main()
+	main.mask_up()
+	main.show_floor_now(3)
+	main.player.global_position = main.grand_vault.global_position
+	await _tap_e()
+	main.submit_vault_code("000")
+	_check(main.audio.heard("keypad_wrong"), "a wrong code schedules the delayed vault ping")
+	_check(not main.audio.heard("vault_ping"), "the vault ping has not played yet")
+	main.force_bust()
+	await _simulate_seconds(0.4)
+	_check(not main.audio.heard("vault_ping"), "ending the job cancels a pending vault ping")
 
 
 func _step_count(prefix: String) -> int:
