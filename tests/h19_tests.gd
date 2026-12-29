@@ -123,12 +123,12 @@ func test_footsteps_and_denied() -> void:
 	await load_main()
 	main.player.global_position = HeistConfig.PLAYER_SPAWN
 	await physics_frame
-	var walk_before: int = _step_count("step_walk_")
+	var walk_before: int = _step_count("step_marble_")
 	Input.action_press("move_down")
 	await physics_frame
 	await _simulate_seconds(0.6)
 	Input.action_release("move_down")
-	_check(_step_count("step_walk_") > walk_before, "walking plays a walk footstep")
+	_check(_step_count("step_marble_") > walk_before, "walking plays a walk footstep")
 	main.player.global_position = HeistConfig.PLAYER_SPAWN
 	await physics_frame
 	var sneak_before: int = _step_count("step_sneak_")

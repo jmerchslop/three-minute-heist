@@ -12,9 +12,17 @@ const LOOP_CUES := [
 	"crack_drawer_loop",
 	"crack_safe_loop",
 ]
+const POLISH_LOOP_CUES := [
+	"detect_loop",
+	"shortcut_hold_loop",
+]
 const FOOTSTEP_CUES := [
 	"step_walk_1", "step_walk_2", "step_walk_3",
 	"step_sneak_1", "step_sneak_2", "step_sneak_3",
+	"step_marble_1", "step_marble_2", "step_marble_3",
+	"step_hardwood_1", "step_hardwood_2", "step_hardwood_3",
+	"step_deck_1", "step_deck_2", "step_deck_3",
+	"step_overload_1", "step_overload_2",
 ]
 
 const STREAMS := {
@@ -67,6 +75,39 @@ const STREAMS := {
 	"vault_open": preload("res://audio/sfx/vault_open.ogg"),
 	"vault_ping": preload("res://audio/sfx/vault_ping.ogg"),
 	"vent_crawl": preload("res://audio/sfx/vent_crawl.ogg"),
+	"camera_reboot": preload("res://audio/sfx/camera_reboot.ogg"),
+	"camera_servo": preload("res://audio/sfx/camera_servo.ogg"),
+	"countdown_final10": preload("res://audio/sfx/countdown_final10.ogg"),
+	"countdown_resume": preload("res://audio/sfx/countdown_resume.ogg"),
+	"crack_cancel": preload("res://audio/sfx/crack_cancel.ogg"),
+	"criminal_charge": preload("res://audio/sfx/criminal_charge.ogg"),
+	"detect_loop": preload("res://audio/sfx/detect_loop.ogg"),
+	"detect_lost": preload("res://audio/sfx/detect_lost.ogg"),
+	"floor_arrive": preload("res://audio/sfx/floor_arrive.ogg"),
+	"gadget_empty": preload("res://audio/sfx/gadget_empty.ogg"),
+	"guard_investigate": preload("res://audio/sfx/guard_investigate.ogg"),
+	"keypad_clear": preload("res://audio/sfx/keypad_clear.ogg"),
+	"keypad_close": preload("res://audio/sfx/keypad_close.ogg"),
+	"keypad_enter": preload("res://audio/sfx/keypad_enter.ogg"),
+	"keypad_short": preload("res://audio/sfx/keypad_short.ogg"),
+	"pause_close": preload("res://audio/sfx/pause_close.ogg"),
+	"pause_open": preload("res://audio/sfx/pause_open.ogg"),
+	"restart": preload("res://audio/sfx/restart.ogg"),
+	"shortcut_hold_loop": preload("res://audio/sfx/shortcut_hold_loop.ogg"),
+	"step_deck_1": preload("res://audio/sfx/step_deck_1.ogg"),
+	"step_deck_2": preload("res://audio/sfx/step_deck_2.ogg"),
+	"step_deck_3": preload("res://audio/sfx/step_deck_3.ogg"),
+	"step_hardwood_1": preload("res://audio/sfx/step_hardwood_1.ogg"),
+	"step_hardwood_2": preload("res://audio/sfx/step_hardwood_2.ogg"),
+	"step_hardwood_3": preload("res://audio/sfx/step_hardwood_3.ogg"),
+	"step_marble_1": preload("res://audio/sfx/step_marble_1.ogg"),
+	"step_marble_2": preload("res://audio/sfx/step_marble_2.ogg"),
+	"step_marble_3": preload("res://audio/sfx/step_marble_3.ogg"),
+	"step_overload_1": preload("res://audio/sfx/step_overload_1.ogg"),
+	"step_overload_2": preload("res://audio/sfx/step_overload_2.ogg"),
+	"trespass_warning": preload("res://audio/sfx/trespass_warning.ogg"),
+	"ui_hover": preload("res://audio/sfx/ui_hover.ogg"),
+	"vault_loot": preload("res://audio/sfx/vault_loot.ogg"),
 }
 
 var history: Array[String] = []
@@ -77,8 +118,13 @@ var age_counter: int = 0
 var ambience_player: AudioStreamPlayer
 var siren_player: AudioStreamPlayer
 var crack_player: AudioStreamPlayer
+var charge_player: AudioStreamPlayer
+var detect_player: AudioStreamPlayer
+var shortcut_player: AudioStreamPlayer
+var pause_player: AudioStreamPlayer
 var ambience_cue: String = ""
 var crack_cue: String = ""
+var overload_step: int = 0
 var frame_cues: Dictionary = {}
 var frame_id: int = -1
 var delayed: Array = []
@@ -102,6 +148,12 @@ func _ready() -> void:
 	ambience_player = _make_player("Ambience")
 	siren_player = _make_player("Ambience")
 	crack_player = _make_player("SFX")
+	charge_player = _make_player("SFX")
+	detect_player = _make_player("SFX")
+	shortcut_player = _make_player("SFX")
+	pause_player = _make_player("SFX")
+	_set_looping(detect_player, "detect_loop")
+	_set_looping(shortcut_player, "shortcut_hold_loop")
 
 
 func play(cue: String, volume_db: float = 0.0) -> void:
@@ -127,13 +179,80 @@ func play_delayed(cue: String, delay: float, volume_db: float = 0.0) -> void:
 	delayed.append({"cue": cue, "left": delay, "db": volume_db})
 
 
-func play_footstep(sneaking: bool) -> void:
+func play_footstep(sneaking: bool, job_number: int = 1, overloaded: bool = false) -> void:
 	if sneaking:
 		play("step_sneak_%d" % (sneak_step + 1))
 		sneak_step = (sneak_step + 1) % 3
-	else:
-		play("step_walk_%d" % (walk_step + 1))
-		walk_step = (walk_step + 1) % 3
+		return
+	if overloaded:
+		play("step_overload_%d" % (overload_step + 1))
+		overload_step = (overload_step + 1) % 2
+		return
+	var prefix := "step_marble_"
+	if job_number == 2:
+		prefix = "step_hardwood_"
+	elif job_number == 3:
+		prefix = "step_deck_"
+	play("%s%d" % [prefix, walk_step + 1])
+	walk_step = (walk_step + 1) % 3
+
+
+func play_unpaused(cue: String) -> void:
+	if not STREAMS.has(cue):
+		return
+	_remember(cue)
+	pause_player.stream = STREAMS[cue]
+	pause_player.volume_db = 0.0
+	pause_player.pitch_scale = 1.0
+	pause_player.stream_paused = false
+	pause_player.play()
+
+
+func start_charge() -> void:
+	if charge_player.playing:
+		return
+	charge_player.stream = STREAMS["criminal_charge"]
+	charge_player.volume_db = 0.0
+	charge_player.pitch_scale = 1.0
+	charge_player.stream_paused = false
+	charge_player.play()
+	_remember("criminal_charge")
+
+
+func stop_charge() -> void:
+	charge_player.stop()
+
+
+func start_detect_loop() -> void:
+	if detect_player.playing:
+		return
+	detect_player.volume_db = -6.0
+	detect_player.pitch_scale = 1.0
+	detect_player.play()
+	_remember("detect_loop")
+
+
+func stop_detect_loop() -> void:
+	detect_player.stop()
+
+
+func start_shortcut_loop() -> void:
+	if shortcut_player.playing:
+		return
+	shortcut_player.volume_db = 0.0
+	shortcut_player.pitch_scale = 1.0
+	shortcut_player.play()
+	_remember("shortcut_hold_loop")
+
+
+func stop_shortcut_loop() -> void:
+	shortcut_player.stop()
+
+
+func stop_polish_loops() -> void:
+	stop_charge()
+	stop_detect_loop()
+	stop_shortcut_loop()
 
 
 func start_ambience(cue: String) -> void:
@@ -187,8 +306,14 @@ func set_audio_paused(paused: bool) -> void:
 		player.stream_paused = paused
 	ambience_player.stream_paused = paused
 	siren_player.stream_paused = paused
+	detect_player.stream_paused = paused
+	shortcut_player.stream_paused = paused
+	charge_player.stream_paused = paused
+	pause_player.stream_paused = false
 	if paused:
 		stop_crack()
+		stop_charge()
+		stop_shortcut_loop()
 	else:
 		crack_player.stream_paused = false
 
@@ -199,11 +324,14 @@ func stop_all() -> void:
 	ambience_cue = ""
 	stop_crack()
 	stop_siren()
+	stop_polish_loops()
 	ambience_player.stop()
+	pause_player.stop()
 	for player in pool:
 		player.stop()
 	walk_step = 0
 	sneak_step = 0
+	overload_step = 0
 	frame_cues.clear()
 
 
@@ -253,6 +381,10 @@ func shutdown() -> void:
 	if crack_player:
 		crack_player.stop()
 		crack_player.stream = null
+	for extra in [charge_player, detect_player, shortcut_player, pause_player]:
+		if extra:
+			extra.stop()
+			extra.stream = null
 	OS.delay_msec(50)
 
 
@@ -266,6 +398,10 @@ func all_players() -> Array[AudioStreamPlayer]:
 	players.append(ambience_player)
 	players.append(siren_player)
 	players.append(crack_player)
+	players.append(charge_player)
+	players.append(detect_player)
+	players.append(shortcut_player)
+	players.append(pause_player)
 	return players
 
 
@@ -294,6 +430,13 @@ func _prepare_streams() -> void:
 		var stream: AudioStream = STREAMS[cue]
 		if stream is AudioStreamOggVorbis:
 			(stream as AudioStreamOggVorbis).loop = LOOP_CUES.has(cue)
+
+
+func _set_looping(player: AudioStreamPlayer, cue: String) -> void:
+	var stream: AudioStream = STREAMS[cue].duplicate()
+	if stream is AudioStreamOggVorbis:
+		(stream as AudioStreamOggVorbis).loop = true
+	player.stream = stream
 
 
 func _make_player(bus_name: String) -> AudioStreamPlayer:

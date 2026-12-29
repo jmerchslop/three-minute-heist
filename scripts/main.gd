@@ -85,6 +85,11 @@ var dialogue: CanvasLayer
 var audio: Node
 var last_countdown_second: int = -1
 var last_detection: float = 0.0
+var was_trespassing: bool = false
+var trespass_cooldown: float = 0.0
+var camera_servo_cooldown: float = 0.0
+var hover_cooldown: float = 0.0
+var detection_rose: bool = false
 var vault_banner_left: float = 0.0
 var vault_ping_left: float = 0.0
 var vault_wrong_left: float = 0.0
@@ -96,7 +101,8 @@ func _ready() -> void:
 	van_shop.next_heist_pressed.connect(go_to_next_heist)
 	van_shop.buy_smoke_pressed.connect(_on_shop_buy_smoke)
 	van_shop.buy_emp_pressed.connect(_on_shop_buy_emp)
-	hud.play_again_button.pressed.connect(start_new_run)
+	hud.play_again_button.pressed.connect(_on_play_again)
+	_connect_shop_audio()
 	fx_overlay = Node2D.new()
 	fx_overlay.name = "FxOverlay"
 	fx_overlay.z_index = 40
@@ -160,7 +166,7 @@ func _ready() -> void:
 	keypad.digit_pressed.connect(_on_keypad_digit)
 	keypad.clear_pressed.connect(_on_keypad_clear)
 	keypad.enter_pressed.connect(_on_keypad_enter)
-	keypad.close_pressed.connect(close_keypad)
+	keypad.close_pressed.connect(_on_keypad_close_pressed)
 	dialogue = CanvasLayer.new()
 	dialogue.set_script(load("res://scripts/dialogue_box.gd"))
 	dialogue.name = "DialogueBox"
@@ -205,7 +211,10 @@ func _unhandled_input(event: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 	elif event.is_action_pressed("pause"):
 		if _job_active():
-			set_paused(not paused)
+			var pausing := not paused
+			set_paused(pausing)
+			if audio:
+				audio.play_unpaused("pause_open" if pausing else "pause_close")
 			if paused:
 				mask_hold = 0.0
 				player.mask_progress = 0.0
@@ -274,8 +283,7 @@ func simulate(delta: float) -> void:
 
 	for guard in guards:
 		guard.tick_patrol(delta)
-	for camera in cameras:
-		camera.tick_camera(delta)
+	_tick_cameras(delta)
 	_tick_effects(delta)
 	_tick_vault_fx(delta)
 	_tick_cash_pops(delta)
@@ -288,6 +296,7 @@ func simulate(delta: float) -> void:
 	_update_fog()
 	_update_detection(delta)
 	_update_timers(delta)
+	_tick_polish_audio(delta)
 	_sync_crack_loop()
 	_try_casing_prompts()
 	_check_clues()
@@ -342,6 +351,9 @@ func set_paused(value: bool) -> void:
 	if paused:
 		mask_hold = 0.0
 		player.mask_progress = 0.0
+		if audio:
+			audio.stop_charge()
+			audio.stop_shortcut_loop()
 		hud.set_controls_visible(false)
 
 
@@ -353,6 +365,8 @@ func mask_up() -> void:
 	going_criminal_left = HeistConfig.GO_CRIMINAL_BANNER_TIME
 	mask_hold = 0.0
 	_apply_lens()
+	if audio:
+		audio.stop_charge()
 	_play("go_criminal")
 	if any_guard_sees_player() or any_camera_sees_player():
 		_play("spotted_alarm")
@@ -375,6 +389,9 @@ func start_alarm() -> void:
 	countdown_pause_left = 0.0
 	banner_left = HeistConfig.ALARM_BANNER_TIME
 	player.detection = 0.0
+	detection_rose = false
+	if audio:
+		audio.stop_detect_loop()
 	player.alarm_active = true
 	map.set_lens_active(false)
 	for guard in guards:
@@ -474,6 +491,7 @@ func use_smoke() -> bool:
 	if not _heist_live():
 		return false
 	if not run_state.spend_smoke():
+		_play("gadget_empty")
 		return false
 	var cloud := Node2D.new()
 	cloud.set_script(load("res://scripts/smoke_cloud.gd"))
@@ -491,6 +509,7 @@ func use_emp() -> bool:
 	if not _heist_live():
 		return false
 	if not run_state.spend_emp():
+		_play("gadget_empty")
 		return false
 	emp_ring_left = HeistConfig.EMP_EXPAND_TIME
 	emp_ring_radius = 0.0
@@ -617,9 +636,11 @@ func _handle_restart() -> void:
 		return
 	if phase == Phase.BUSTED or phase == Phase.RUN_COMPLETE:
 		start_new_run()
+		_play("restart")
 		return
 	if _job_active():
 		reset_heist()
+		_play("restart")
 
 
 func _load_job(job_number: int, rebuild_actors: bool, restore_charges: bool) -> void:
@@ -678,6 +699,10 @@ func _load_job(job_number: int, rebuild_actors: bool, restore_charges: bool) -> 
 	if audio:
 		audio.stop_all()
 		audio.start_ambience(_ambience_for_job(job_number))
+	was_trespassing = false
+	trespass_cooldown = 0.0
+	camera_servo_cooldown = 0.0
+	detection_rose = false
 
 
 func _rebuild_containers() -> void:
@@ -780,12 +805,16 @@ func _update_mask(delta: float) -> void:
 		player.mask_progress = 0.0
 		return
 	if Input.is_action_pressed("mask_up"):
+		if mask_hold <= 0.0 and audio:
+			audio.start_charge()
 		mask_hold += delta
 		player.mask_progress = mask_hold
 		player.queue_redraw()
 		if mask_hold >= HeistConfig.MASK_HOLD_TIME:
 			mask_up()
 	else:
+		if audio:
+			audio.stop_charge()
 		mask_hold = 0.0
 		player.mask_progress = 0.0
 		player.queue_redraw()
@@ -845,6 +874,8 @@ func _update_crack(delta: float, playing: bool) -> void:
 			_play("bag_full")
 	if target == null or not holding:
 		if player.crack_target != null:
+			if not Input.is_action_pressed("interact") and player.crack_target.crack_progress > 0.0 and not player.crack_target.opened:
+				_play("crack_cancel")
 			player.crack_target.crack_progress = 0.0
 			player.crack_target.queue_redraw()
 		player.cracking = false
@@ -875,6 +906,8 @@ func _cancel_holds() -> void:
 		shortcut_hold_target.progress = 0.0
 		shortcut_hold_target.queue_redraw()
 	shortcut_hold_target = null
+	if audio:
+		audio.stop_shortcut_loop()
 
 
 func _nearest_closed_container() -> Node2D:
@@ -908,6 +941,15 @@ func _update_detection(delta: float) -> void:
 	player.update_detection(delta, seen)
 	if detection_before <= 0.0 and player.detection > 0.0:
 		_play("detect_start")
+		detection_rose = true
+	if audio:
+		if seen and player.detection < 1.0 and not alarm_started:
+			audio.start_detect_loop()
+		else:
+			audio.stop_detect_loop()
+	if detection_rose and detection_before > 0.0 and player.detection <= 0.0 and not seen and not alarm_started:
+		_play("detect_lost")
+		detection_rose = false
 	last_detection = player.detection
 	for guard in guards:
 		guard.set_detection_tint(player.detection)
@@ -941,6 +983,8 @@ func _update_timers(delta: float) -> void:
 		going_criminal_left = maxf(0.0, going_criminal_left - delta)
 	if countdown_pause_left > 0.0:
 		countdown_pause_left = maxf(0.0, countdown_pause_left - delta)
+		if countdown_pause_left <= 0.0 and phase == Phase.ALARM and countdown_running:
+			_play("countdown_resume")
 	elif countdown_running and phase == Phase.ALARM:
 		countdown = maxf(0.0, countdown - delta)
 		_tick_countdown_audio()
@@ -1269,6 +1313,8 @@ func _on_shop_buy(index: int) -> void:
 	_play("ui_click", -6.0)
 	if van_shop.buy_offer(index):
 		_play("shop_buy")
+	else:
+		_play("denied")
 
 
 func _on_shop_reroll() -> void:
@@ -1573,8 +1619,12 @@ func _update_shortcut_hold(delta: float, shortcut: Node2D) -> void:
 		shortcut.progress = 0.0
 		shortcut.queue_redraw()
 		shortcut_hold_target = null
+		if audio:
+			audio.stop_shortcut_loop()
 		return
 	shortcut_hold_target = shortcut
+	if audio:
+		audio.start_shortcut_loop()
 	shortcut.progress += delta
 	shortcut.queue_redraw()
 	if shortcut.progress >= shortcut.hold_time:
@@ -1583,6 +1633,8 @@ func _update_shortcut_hold(delta: float, shortcut: Node2D) -> void:
 
 func _finish_shortcut(shortcut: Node2D) -> void:
 	shortcut_hold_target = null
+	if audio:
+		audio.stop_shortcut_loop()
 	if shortcut.kind == "latch":
 		shortcut.mark_used()
 		_rebuild_guard_nav()
@@ -1854,6 +1906,7 @@ func _arrive_from_stairs() -> void:
 	stair_cooldown_left = HeistConfig.STAIR_COOLDOWN
 	arrival_grace_left = HeistConfig.STAIR_GRACE
 	floor_banner_left = HeistConfig.FLOOR_BANNER_TIME
+	_play("floor_arrive")
 	_clear_effects()
 	_update_fog()
 	_refresh_hud()
@@ -2166,9 +2219,11 @@ func close_keypad() -> void:
 
 func submit_vault_code(code: String) -> bool:
 	if code.length() < 3:
+		_play("keypad_short")
 		if keypad:
 			keypad.show_short()
 		return false
+	_play("keypad_enter")
 	if code == vault_code:
 		_crack_vault()
 		return true
@@ -2183,7 +2238,10 @@ func _on_keypad_digit(digit: int) -> void:
 
 func _on_keypad_clear() -> void:
 	if keypad_open:
+		var before: int = keypad.entry.length()
 		keypad.clear_entry()
+		if keypad.entry.length() != before:
+			_play("keypad_clear")
 
 
 func _on_keypad_enter() -> void:
@@ -2195,6 +2253,7 @@ func _handle_keypad_input(event: InputEvent) -> bool:
 	if event.is_action_pressed("restart"):
 		return false
 	if event.is_action_pressed("pause"):
+		_play("keypad_close")
 		close_keypad()
 		return true
 	if event is InputEventKey and event.pressed and not event.echo:
@@ -2204,7 +2263,7 @@ func _handle_keypad_input(event: InputEvent) -> bool:
 			_type_keypad_digit(digit)
 			return true
 		if key.keycode == KEY_BACKSPACE:
-			keypad.backspace()
+			_backspace_keypad()
 			return true
 		if key.keycode == KEY_ENTER or key.keycode == KEY_KP_ENTER:
 			submit_vault_code(keypad.entry)
@@ -2232,7 +2291,7 @@ func _crack_vault() -> void:
 	_play("vault_open")
 	if player.has_room_for(HeistConfig.VAULT_SLOTS):
 		player.add_loot(payout, HeistConfig.VAULT_SLOTS)
-		_play("loot_cash", -4.0)
+		_play("vault_loot")
 		_spawn_cash_pop(player.global_position, payout)
 	elif not player.is_overloaded():
 		player.take_greed_carry({"kind": "vault", "cash": payout, "slots": HeistConfig.VAULT_SLOTS})
@@ -2263,9 +2322,13 @@ func _wrong_vault_code() -> void:
 	vault_ping_left = HeistConfig.VAULT_PING_TIME
 	if grand_vault == null:
 		return
+	var investigating := false
 	for guard in guards:
 		if guard.global_position.distance_to(grand_vault.global_position) <= HeistConfig.VAULT_PING_RADIUS:
 			guard.investigate(grand_vault.global_position)
+			investigating = true
+	if investigating:
+		_play("guard_investigate")
 	_redraw_fx()
 
 
@@ -2296,7 +2359,7 @@ func _play(cue: String, volume_db: float = 0.0) -> void:
 
 func _on_player_footstep(sneaking: bool) -> void:
 	if audio:
-		audio.play_footstep(sneaking)
+		audio.play_footstep(sneaking, run_state.job_number, player.is_overloaded())
 
 
 func _ambience_for_job(job_number: int) -> String:
@@ -2313,6 +2376,7 @@ func _stop_job_audio() -> void:
 	audio.delayed.clear()
 	audio.stop_siren()
 	audio.stop_crack()
+	audio.stop_polish_loops()
 	audio.fade_out_ambience(0.3)
 
 
@@ -2340,8 +2404,10 @@ func _tick_countdown_audio() -> void:
 	if shown == last_countdown_second:
 		return
 	last_countdown_second = shown
-	if shown >= 1 and shown <= 30:
+	if shown >= 11 and shown <= 30:
 		_play("countdown_tick")
+	elif shown >= 1 and shown <= 10:
+		_play("countdown_final10")
 
 
 func _type_keypad_digit(digit: int) -> void:
@@ -2349,6 +2415,97 @@ func _type_keypad_digit(digit: int) -> void:
 	keypad.type_digit(digit)
 	if keypad.entry.length() > before:
 		_play("keypad_digit")
+
+
+func _backspace_keypad() -> void:
+	var before: int = keypad.entry.length()
+	keypad.backspace()
+	if keypad.entry.length() != before:
+		_play("keypad_clear")
+
+
+func _on_keypad_close_pressed() -> void:
+	if keypad_open:
+		_play("keypad_close")
+	close_keypad()
+
+
+func _on_play_again() -> void:
+	start_new_run()
+	_play("ui_click")
+
+
+func _connect_shop_audio() -> void:
+	var buttons: Array = [van_shop.smoke_button, van_shop.emp_button, van_shop.reroll_button, van_shop.next_button]
+	for card in van_shop.cards:
+		buttons.append(card["buy"])
+	for button in buttons:
+		if button == null:
+			continue
+		button.mouse_entered.connect(_on_shop_hover.bind(button))
+		button.gui_input.connect(_on_shop_button_input.bind(button))
+	for card in van_shop.cards:
+		card["panel"].gui_input.connect(_on_shop_card_input.bind(card))
+
+
+func _on_shop_hover(button: Button) -> void:
+	if button.disabled or hover_cooldown > 0.0:
+		return
+	hover_cooldown = 0.1
+	_play("ui_hover")
+
+
+func _on_shop_button_input(event: InputEvent, button: Button) -> void:
+	if not button.disabled:
+		return
+	if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
+		_play("denied")
+
+
+func _on_shop_card_input(event: InputEvent, card: Dictionary) -> void:
+	if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
+		if card["buy"].disabled:
+			_play("denied")
+
+
+func _tick_polish_audio(delta: float) -> void:
+	if trespass_cooldown > 0.0:
+		trespass_cooldown = maxf(0.0, trespass_cooldown - delta)
+	if camera_servo_cooldown > 0.0:
+		camera_servo_cooldown = maxf(0.0, camera_servo_cooldown - delta)
+	if hover_cooldown > 0.0:
+		hover_cooldown = maxf(0.0, hover_cooldown - delta)
+	var trespassing := is_trespassing()
+	if trespassing and not was_trespassing and trespass_cooldown <= 0.0:
+		_play("trespass_warning")
+		trespass_cooldown = 1.0
+	was_trespassing = trespassing
+
+
+func _tick_cameras(delta: float) -> void:
+	var rebooted := false
+	var nearest: Node2D = null
+	var nearest_dist := 250.0
+	for camera in cameras:
+		var was_disabled: bool = camera.disabled_left > 0.0
+		var was_paused: bool = camera.pause_left > 0.0
+		camera.tick_camera(delta)
+		if was_disabled and camera.disabled_left <= 0.0 and not camera.breaker_off:
+			rebooted = true
+		if camera.is_disabled() or camera.breaker_off:
+			continue
+		var started_sweep: bool = was_paused and camera.pause_left <= 0.0
+		if not started_sweep:
+			continue
+		var dist: float = player.global_position.distance_to(camera.global_position)
+		if dist <= nearest_dist:
+			nearest = camera
+			nearest_dist = dist
+	if rebooted:
+		_play("camera_reboot")
+	if nearest != null and camera_servo_cooldown <= 0.0:
+		_play("camera_servo")
+		camera_servo_cooldown = 1.5
 
 
 func _exit_tree() -> void:
