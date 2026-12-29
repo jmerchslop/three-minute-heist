@@ -55,6 +55,7 @@ func _run_all() -> void:
 	await test_building_footsteps()
 	await test_charge_crack_keypad()
 	await test_detection_countdown_gadgets_pause_restart()
+	await test_shop_hover_cooldown()
 	_free_main()
 
 
@@ -153,6 +154,26 @@ func test_detection_countdown_gadgets_pause_restart() -> void:
 	_check(main.audio.heard("restart"), "restart plays the restart sound")
 	_check(not main.audio.detect_player.playing, "restart stops the detection loop")
 	_check(not main.audio.shortcut_player.playing, "restart stops the shortcut loop")
+
+
+func test_shop_hover_cooldown() -> void:
+	await load_main()
+	main.mask_up()
+	main.player.add_loot(800, 1)
+	main.player.global_position = HeistConfig.VAN_CENTER
+	main.try_escape()
+	main.simulate(HeistConfig.ESCAPE_BANNER_TIME + 0.05)
+	_check(main.get_phase_name() == "SHOP", "the shop opens for the hover check")
+	var button: Button = main.van_shop.next_button
+	_check(not button.disabled, "NEXT HEIST stays enabled for hover")
+	var before: int = main.audio.count_cue("ui_hover")
+	main._on_shop_hover(button)
+	_check(main.audio.count_cue("ui_hover") == before + 1, "the first shop hover plays ui_hover")
+	main._on_shop_hover(button)
+	_check(main.audio.count_cue("ui_hover") == before + 1, "two shop hovers within 0.1 seconds play ui_hover once")
+	await _simulate_seconds(0.4)
+	main._on_shop_hover(button)
+	_check(main.audio.count_cue("ui_hover") == before + 2, "shop hovers 0.4 seconds apart play ui_hover each time")
 
 
 func _step_count(prefix: String) -> int:

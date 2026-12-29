@@ -2381,6 +2381,8 @@ func _stop_job_audio() -> void:
 
 
 func _tick_audio(delta: float) -> void:
+	if hover_cooldown > 0.0:
+		hover_cooldown = maxf(0.0, hover_cooldown - delta)
 	if audio:
 		audio.tick(delta)
 
@@ -2473,8 +2475,6 @@ func _tick_polish_audio(delta: float) -> void:
 		trespass_cooldown = maxf(0.0, trespass_cooldown - delta)
 	if camera_servo_cooldown > 0.0:
 		camera_servo_cooldown = maxf(0.0, camera_servo_cooldown - delta)
-	if hover_cooldown > 0.0:
-		hover_cooldown = maxf(0.0, hover_cooldown - delta)
 	var trespassing := is_trespassing()
 	if trespassing and not was_trespassing and trespass_cooldown <= 0.0:
 		_play("trespass_warning")
