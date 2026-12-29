@@ -390,6 +390,8 @@ func start_alarm() -> void:
 	banner_left = HeistConfig.ALARM_BANNER_TIME
 	player.detection = 0.0
 	detection_rose = false
+	for guard in guards:
+		guard.clear_suspicion()
 	if audio:
 		audio.stop_detect_loop()
 	player.alarm_active = true
@@ -962,6 +964,7 @@ func _update_detection(delta: float) -> void:
 		elif phase == Phase.ALARM:
 			_play("caught")
 			force_bust()
+	_update_guard_suspicion(delta)
 
 
 func _update_timers(delta: float) -> void:
@@ -1964,6 +1967,12 @@ func _save_floor_state() -> void:
 			"waypoint_index": guard.waypoint_index,
 			"pause_left": guard.pause_left,
 			"facing": guard.facing,
+			"base_cursor": guard.base_cursor,
+			"side_trip": guard.side_trip,
+			"suspicious": guard.suspicious,
+			"last_seen": guard.last_seen,
+			"suspicion_return": guard.suspicion_return,
+			"show_question": guard.show_question,
 		})
 	state["guards"] = guard_state
 	var camera_state: Array = []
@@ -2018,6 +2027,12 @@ func _show_floor(floor_n: int, restore: bool) -> void:
 			guards[i].waypoint_index = int(guard_state[i]["waypoint_index"])
 			guards[i].pause_left = float(guard_state[i]["pause_left"])
 			guards[i].facing = guard_state[i]["facing"]
+			guards[i].base_cursor = int(guard_state[i].get("base_cursor", 0))
+			guards[i].side_trip = str(guard_state[i].get("side_trip", ""))
+			if bool(guard_state[i].get("suspicious", false)):
+				guards[i].begin_suspicion(guard_state[i].get("last_seen", guards[i].global_position))
+				guards[i].suspicion_return = bool(guard_state[i].get("suspicion_return", false))
+				guards[i].show_question = bool(guard_state[i].get("show_question", false))
 	_rebuild_cameras()
 	if cameras_disabled:
 		for camera in cameras:
@@ -2506,6 +2521,47 @@ func _tick_cameras(delta: float) -> void:
 	if nearest != null and camera_servo_cooldown <= 0.0:
 		_play("camera_servo")
 		camera_servo_cooldown = 1.5
+
+
+func _update_guard_suspicion(delta: float) -> void:
+	if phase == Phase.ALARM or alarm_started:
+		for guard in guards:
+			if guard.suspicious:
+				guard.clear_suspicion()
+		return
+	if not is_detection_allowed():
+		for guard in guards:
+			guard.saw_player = false
+			guard.sight_time = 0.0
+		return
+	var suspicious_count := 0
+	for guard in guards:
+		if guard.suspicious:
+			suspicious_count += 1
+	for guard in guards:
+		var sees: bool = guard.can_see(player)
+		if sees:
+			guard.sight_time += delta
+			guard.saw_player = true
+			guard.last_seen = player.global_position
+			if guard.suspicious:
+				guard.update_last_seen(player.global_position)
+			continue
+		if guard.saw_player:
+			var glimpsed: bool = guard.sight_time >= 0.4
+			guard.saw_player = false
+			guard.sight_time = 0.0
+			if not glimpsed or player.detection >= 1.0 or alarm_started:
+				continue
+			if guard.investigating and not guard.suspicious:
+				continue
+			if guard.suspicion_cooldown > 0.0 or guard.suspicious:
+				continue
+			if suspicious_count >= 2:
+				continue
+			guard.begin_suspicion(guard.last_seen)
+			suspicious_count += 1
+			_play("guard_investigate")
 
 
 func _exit_tree() -> void:
