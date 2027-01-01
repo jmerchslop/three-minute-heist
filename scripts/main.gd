@@ -280,6 +280,8 @@ func play_intro(write_save: bool) -> void:
 	if cutscene == null:
 		return
 	cutscene_writes_save = write_save
+	if hud:
+		hud.set_controls_visible(false)
 	cutscene.start_cutscene(CutsceneData.INTRO)
 
 
@@ -294,6 +296,8 @@ func _on_cutscene_finished(_cutscene_id: String, _skipped: bool) -> void:
 	if cutscene_writes_save and story_save != null:
 		story_save.mark_intro_seen()
 	cutscene_writes_save = false
+	if hud:
+		hud.set_controls_visible(true)
 
 
 func start_conversation(id: String) -> bool:

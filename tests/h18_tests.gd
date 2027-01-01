@@ -61,8 +61,11 @@ func test_cutscene_flow() -> void:
 	main.play_intro(true)
 	_check(main.is_cutscene_playing(), "the intro cutscene can be started from code")
 	_check(main.cutscene.current_panel_id() == 1, "the intro shows Page 1 Panel 1 first")
+	_check(main.cutscene.covers_viewport() and not main.hud.controls_label.visible, "panel 1 focus covers the viewport and hides the HUD controls")
 	var seen: Array = [1]
 	var captions_on_screen := true
+	var viewport_covered := true
+	var controls_hidden := true
 	var start_pos: Vector2 = main.player.global_position
 	Input.action_press("move_right")
 	main.simulate(0.2)
@@ -75,12 +78,18 @@ func test_cutscene_flow() -> void:
 		var panel_id: int = main.cutscene.current_panel_id()
 		if panel_id > 0 and not seen.has(panel_id):
 			seen.append(panel_id)
+			if not main.cutscene.covers_viewport():
+				viewport_covered = false
+			if main.hud.controls_label.visible:
+				controls_hidden = false
 		for caption_rect in main.cutscene.visible_caption_rects():
 			var box: Rect2 = caption_rect
 			if box.position.x < 16.0 or box.position.y < 16.0 or box.end.x > 1264.0 or box.end.y > 704.0:
 				captions_on_screen = false
 	_check(seen == [1, 2, 3, 4, 5, 6], "the intro moves through all 6 panels")
 	_check(captions_on_screen, "every caption stays fully on screen through each panel zoom")
+	_check(viewport_covered and controls_hidden, "each panel focus covers the full viewport and hides the HUD controls")
+	_check(main.hud.controls_label.visible, "the HUD controls are visible again after the cutscene")
 	_check(elapsed >= 20.0 and elapsed <= 30.0, "the full intro length with no input is between 20 and 30 seconds")
 	_check(not main.is_cutscene_playing(), "the intro finishes on its own")
 	main.story_save.load_save()

@@ -34,11 +34,19 @@ var camera_time: float = 0.0
 var page_root: Node2D
 var overlay: Control
 var hint: Label
+var backdrop: ColorRect
 
 
 func _ready() -> void:
 	layer = 19
 	visible = false
+	backdrop = ColorRect.new()
+	backdrop.name = "Backdrop"
+	backdrop.color = INK
+	backdrop.position = Vector2.ZERO
+	backdrop.size = Vector2(1280, 720)
+	backdrop.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(backdrop)
 	page_root = Node2D.new()
 	page_root.name = "Page"
 	add_child(page_root)
@@ -60,6 +68,10 @@ func _ready() -> void:
 
 func is_playing() -> bool:
 	return open
+
+
+func covers_viewport() -> bool:
+	return open and visible and backdrop != null and backdrop.visible and backdrop.color.a >= 1.0 and backdrop.position == Vector2.ZERO and backdrop.size.x >= 1280.0 and backdrop.size.y >= 720.0
 
 
 func current_panel_id() -> int:
