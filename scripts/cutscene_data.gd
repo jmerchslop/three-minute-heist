@@ -55,8 +55,8 @@ const INTRO := {
 					"zoom": 1.15,
 					"shake": 0.0,
 					"texts": [
-						{"kind": "caption", "text": "Three days of rain.", "delay": 0.35},
-						{"kind": "caption", "text": "Rent was already two weeks late.", "delay": 2.2},
+						{"kind": "caption", "text": "Three days of rain.", "delay": 0.35, "anchor": Vector2(48, 48)},
+						{"kind": "caption", "text": "Rent was already two weeks late.", "delay": 2.2, "anchor": Vector2(860, 340)},
 					],
 				},
 				{
@@ -67,8 +67,8 @@ const INTRO := {
 					"zoom": 1.5,
 					"shake": 0.0,
 					"texts": [
-						{"kind": "speech", "text": "You're out by morning.", "delay": 0.3},
-						{"kind": "speech", "text": "I don't carry anyone twice.", "delay": 2.1},
+						{"kind": "speech", "text": "You're out by morning.", "delay": 0.3, "anchor": Vector2(48, 450), "speaker": "right"},
+						{"kind": "speech", "text": "I don't carry anyone twice.", "delay": 2.1, "anchor": Vector2(48, 530), "speaker": "right"},
 					],
 				},
 				{
@@ -79,8 +79,8 @@ const INTRO := {
 					"zoom": 1.5,
 					"shake": 0.3,
 					"texts": [
-						{"kind": "caption", "text": "A steady job would've covered it.", "delay": 0.3},
-						{"kind": "caption", "text": "That was never going to happen.", "delay": 2.1},
+						{"kind": "caption", "text": "A steady job would've covered it.", "delay": 0.3, "anchor": Vector2(672, 444)},
+						{"kind": "caption", "text": "That was never going to happen.", "delay": 2.1, "anchor": Vector2(860, 630)},
 					],
 				},
 			],
@@ -95,8 +95,8 @@ const INTRO := {
 					"zoom": 1.5,
 					"shake": 0.3,
 					"texts": [
-						{"kind": "caption", "text": "Then the burner phone buzzed.", "delay": 0.3},
-						{"kind": "sfx", "text": "BZZT BZZT", "delay": 0.7},
+						{"kind": "caption", "text": "Then the burner phone buzzed.", "delay": 0.3, "anchor": Vector2(48, 48)},
+						{"kind": "sfx", "text": "BZZT BZZT", "delay": 0.7, "anchor": Vector2(70, 180)},
 					],
 				},
 				{
@@ -107,8 +107,8 @@ const INTRO := {
 					"zoom": 1.5,
 					"shake": 0.0,
 					"texts": [
-						{"kind": "speech", "text": "It's Sal. You still drive like you used to?", "delay": 0.3},
-						{"kind": "speech", "text": "Corner Bank. Tonight. I'll be in the van.", "delay": 2.3},
+						{"kind": "speech", "text": "It's Sal. You still drive like you used to?", "delay": 0.3, "anchor": Vector2(580, 48), "speaker": "right"},
+						{"kind": "speech", "text": "Corner Bank. Tonight. I'll be in the van.", "delay": 2.3, "anchor": Vector2(980, 48), "speaker": "left"},
 					],
 				},
 				{
@@ -119,8 +119,8 @@ const INTRO := {
 					"zoom": 1.2,
 					"shake": 0.0,
 					"texts": [
-						{"kind": "caption", "text": "No 9-to-5. No second notice.", "delay": 0.35},
-						{"kind": "caption", "text": "One job.", "delay": 2.2},
+						{"kind": "caption", "text": "No 9-to-5. No second notice.", "delay": 0.35, "anchor": Vector2(48, 394)},
+						{"kind": "caption", "text": "One job.", "delay": 2.2, "anchor": Vector2(1080, 630)},
 					],
 				},
 			],

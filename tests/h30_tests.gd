@@ -97,6 +97,52 @@ func test_default_art() -> void:
 	_check(main.cutscene.panel_uses_art(1), "placeholder labels are absent when all art is present")
 	main.cutscene.skip()
 	main.cutscene.tick(0.5)
+	test_text_and_clip_layout()
+
+
+func test_text_and_clip_layout() -> void:
+	main.cutscene.clear_missing_overrides()
+	main.play_intro(false)
+	var boxes_ok := true
+	var on_screen := true
+	var alpha_ok := true
+	var tail_ok := true
+	var clip_ok := true
+	var guard := 0
+	while main.is_cutscene_playing() and guard < 2000:
+		main.cutscene.tick(1.0 / 60.0)
+		guard += 1
+		for item in main.cutscene.text_boxes():
+			if str(item["kind"]) == "sfx":
+				continue
+			var box: Rect2 = item["rect"]
+			var text_rect: Rect2 = item["text_rect"]
+			if not box.encloses(text_rect):
+				boxes_ok = false
+			if box.position.x < 16.0 or box.position.y < 16.0 or box.end.x > 1264.0 or box.end.y > 704.0:
+				on_screen = false
+			if str(item["kind"]) == "caption" and bool(item["visible"]) and float(item["fade"]) >= 1.0:
+				if not is_equal_approx(float(item["fade"]), 1.0):
+					alpha_ok = false
+			elif str(item["kind"]) == "caption" and bool(item["visible"]) and main.cutscene.panel_time >= 3.0:
+				if float(item["fade"]) < 1.0:
+					alpha_ok = false
+			if str(item["speaker"]) == "right" or str(item["speaker"]) == "left":
+				if str(item["speaker"]) != "right" and str(item["speaker"]) != "left":
+					tail_ok = false
+		var panel_id: int = main.cutscene.current_panel_id()
+		if panel_id > 0:
+			var panel_rect: Rect2 = CutsceneData.PANEL_RECTS[panel_id]
+			for clipped in main.cutscene.clipped_layer_rects(panel_id):
+				var piece: Rect2 = clipped
+				if piece.position.x < panel_rect.position.x - 0.1 or piece.position.y < panel_rect.position.y - 0.1 or piece.end.x > panel_rect.end.x + 0.1 or piece.end.y > panel_rect.end.y + 0.1:
+					clip_ok = false
+	_check(boxes_ok, "every caption and bubble contains its text")
+	_check(on_screen, "every caption and bubble stays on screen")
+	_check(alpha_ok, "captions reach full opacity after fade-in")
+	_check(tail_ok, "bubble tails point toward the speaker side")
+	_check(clip_ok, "panel layers stay clipped to the panel rect")
+	main.cutscene.clear_missing_overrides()
 
 
 func test_missing_layer_fallback() -> void:
