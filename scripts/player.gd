@@ -5,6 +5,7 @@ extends CharacterBody2D
 var facing: Vector2 = Vector2.DOWN
 var sneaking: bool = false
 var detection: float = 0.0
+var drain_hold: float = 0.0
 var bag_slots: int = 0
 var bag_cash: int = 0
 var cracking: bool = false
@@ -45,6 +46,7 @@ func reset_player(spawn: Vector2 = HeistConfig.PLAYER_SPAWN) -> void:
 	facing = Vector2.DOWN
 	sneaking = false
 	detection = 0.0
+	drain_hold = HeistConfig.DETECT_DRAIN_DELAY
 	bag_slots = 0
 	bag_cash = 0
 	cracking = false
@@ -137,12 +139,18 @@ func current_speed() -> float:
 
 func update_detection(delta: float, seen: bool) -> void:
 	if seen:
+		drain_hold = HeistConfig.DETECT_DRAIN_DELAY
 		var fill_time := HeistConfig.DETECT_FILL_TIME
 		if sneaking:
 			fill_time = HeistConfig.DETECT_FILL_TIME_SNEAK / sneak_fill_rate
 		detection = minf(1.0, detection + delta / fill_time)
 	else:
-		detection = maxf(0.0, detection - delta / HeistConfig.DETECT_DRAIN_TIME)
+		if drain_hold > 0.0:
+			drain_hold = maxf(0.0, drain_hold - delta)
+		else:
+			detection = maxf(0.0, detection - delta / HeistConfig.DETECT_DRAIN_TIME)
+		if detection <= 0.0:
+			drain_hold = HeistConfig.DETECT_DRAIN_DELAY
 	queue_redraw()
 
 

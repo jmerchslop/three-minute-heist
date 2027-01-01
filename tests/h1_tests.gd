@@ -200,7 +200,7 @@ func test_sneak_detection_and_walls() -> void:
 	guard.facing = Vector2.RIGHT
 	await _wait_physics()
 	var before_drain: float = main.player.detection
-	await _simulate_seconds(0.4)
+	await _simulate_seconds(1.5)
 	_check(main.player.detection < before_drain, "detection drains outside every cone")
 
 	# Wall between guard and player: vertical wall at x=440.

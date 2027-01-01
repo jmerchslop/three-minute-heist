@@ -389,6 +389,7 @@ func start_alarm() -> void:
 	countdown_pause_left = 0.0
 	banner_left = HeistConfig.ALARM_BANNER_TIME
 	player.detection = 0.0
+	player.drain_hold = HeistConfig.DETECT_DRAIN_DELAY
 	detection_rose = false
 	for guard in guards:
 		guard.clear_suspicion()
