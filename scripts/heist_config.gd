@@ -152,7 +152,7 @@ const COLOR_JUNCTION := Color(0.25, 0.25, 0.28)
 # Run and jobs
 const JOB_COUNT := 3
 const ESCAPE_BANNER_TIME := 1.5
-const REROLL_COST := 250
+const REROLL_COST := 500
 const SHOP_OFFER_COUNT := 3
 const PAYOUT_ROUND_TO := 10
 
@@ -226,37 +226,37 @@ const UPGRADE_DEFS := {
 	UPGRADE_BIGGER_DUFFEL: {
 		"name": "Gym Bag",
 		"desc": "Bag capacity 6 slots (+2)",
-		"price": 700,
+		"price": 8000,
 	},
 	UPGRADE_PRO_DUFFEL: {
 		"name": "Pro Duffel",
 		"desc": "Bag capacity 8 slots (+2)",
-		"price": 1100,
+		"price": 12000,
 	},
 	UPGRADE_SOFT_SOLES: {
 		"name": "Soft Soles",
 		"desc": "Sneak speed +35%. Sneak detection fills 35% slower.",
-		"price": 700,
+		"price": 8000,
 	},
 	UPGRADE_LOCKPICK_RIG: {
 		"name": "Lockpick Rig",
 		"desc": "All crack times are 40% shorter.",
-		"price": 600,
+		"price": 7000,
 	},
 	UPGRADE_ADRENALINE: {
 		"name": "Adrenaline Rush",
 		"desc": "During the alarm, move speed +25%.",
-		"price": 600,
+		"price": 7000,
 	},
 	UPGRADE_SIGNAL_JAMMER: {
 		"name": "Signal Jammer",
 		"desc": "Alarm countdown starts at 210 seconds.",
-		"price": 900,
+		"price": 10000,
 	},
 	UPGRADE_BLUEPRINT_LENS: {
 		"name": "Blueprint Lens",
 		"desc": "Prep rings mark the real high-value safes.",
-		"price": 500,
+		"price": 6000,
 	},
 }
 
@@ -266,8 +266,8 @@ const BAG_TIER_GYM := 2
 const BAG_TIER_PRO := 3
 const BAG_SLOTS_GYM := 6
 const BAG_SLOTS_PRO := 8
-const GYM_BAG_PRICE := 700
-const PRO_DUFFEL_PRICE := 1100
+const GYM_BAG_PRICE := 8000
+const PRO_DUFFEL_PRICE := 12000
 const OVERLOAD_SPEED_MULT := 0.65
 const GREED_BONUS_RATE := 0.20
 const DROP_PICKUP_RANGE := 40.0
@@ -325,8 +325,8 @@ const COLOR_CAMERA_DETECT := Color(1.0, 0.92, 0.20, 0.34)
 const COLOR_CAMERA_ALARM := Color(0.95, 0.15, 0.12, 0.40)
 
 # Gadgets
-const SMOKE_PRICE := 400
-const EMP_PRICE := 500
+const SMOKE_PRICE := 3000
+const EMP_PRICE := 3500
 const GADGET_MAX_CHARGES := 3
 const SMOKE_RADIUS := 110.0
 const SMOKE_DURATION := 6.0

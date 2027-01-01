@@ -39,7 +39,7 @@ func test_standard_bag_start() -> void:
 
 func test_bag_shop_ladder() -> void:
 	await load_main()
-	_check(int(HeistConfig.UPGRADE_DEFS[HeistConfig.UPGRADE_BIGGER_DUFFEL]["price"]) == 700, "Gym Bag costs $700")
+	_check(int(HeistConfig.UPGRADE_DEFS[HeistConfig.UPGRADE_BIGGER_DUFFEL]["price"]) == 8000, "Gym Bag costs $8,000")
 	_check(str(HeistConfig.UPGRADE_DEFS[HeistConfig.UPGRADE_BIGGER_DUFFEL]["name"]) == "Gym Bag", "Gym Bag keeps the shop name")
 	_check(not main.run_state.unowned_upgrades().has(HeistConfig.UPGRADE_PRO_DUFFEL), "Pro Duffel is not in the shop pool before the Gym Bag")
 	_check(main.run_state.unowned_upgrades().has(HeistConfig.UPGRADE_BIGGER_DUFFEL), "Gym Bag is offered while not owned")
@@ -54,15 +54,15 @@ func test_bag_shop_ladder() -> void:
 		else:
 			break
 
-	main.run_state.banked_cash = 2000
+	main.run_state.banked_cash = 20000
 	_check(main.run_state.buy_upgrade(HeistConfig.UPGRADE_BIGGER_DUFFEL), "buying the Gym Bag succeeds")
-	_check(main.run_state.banked_cash == 1300, "Gym Bag deducts $700")
+	_check(main.run_state.banked_cash == 12000, "Gym Bag deducts $8,000")
 	_check(main.run_state.bag_capacity() == 6, "Gym Bag raises capacity to 6")
 	_check(not main.run_state.unowned_upgrades().has(HeistConfig.UPGRADE_BIGGER_DUFFEL), "Gym Bag leaves the pool once owned")
 	_check(main.run_state.unowned_upgrades().has(HeistConfig.UPGRADE_PRO_DUFFEL), "Pro Duffel enters the pool after the Gym Bag")
-	_check(int(HeistConfig.UPGRADE_DEFS[HeistConfig.UPGRADE_PRO_DUFFEL]["price"]) == 1100, "Pro Duffel costs $1,100")
+	_check(int(HeistConfig.UPGRADE_DEFS[HeistConfig.UPGRADE_PRO_DUFFEL]["price"]) == 12000, "Pro Duffel costs $12,000")
 	_check(main.run_state.buy_upgrade(HeistConfig.UPGRADE_PRO_DUFFEL), "buying the Pro Duffel succeeds")
-	_check(main.run_state.banked_cash == 200, "Pro Duffel deducts $1,100")
+	_check(main.run_state.banked_cash == 0, "Pro Duffel deducts $12,000")
 	_check(main.run_state.bag_capacity() == 8, "Pro Duffel raises capacity to 8")
 
 	main.go_to_next_heist()

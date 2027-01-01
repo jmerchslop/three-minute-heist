@@ -66,7 +66,7 @@ func test_buy_and_unaffordable() -> void:
 	await load_main()
 	await _escape_with_cash(1200)
 	await _open_shop_from_escape()
-	main.run_state.banked_cash = 2000
+	main.run_state.banked_cash = 12000
 	main.van_shop.refresh()
 	var bought := false
 	var bought_id := ""
@@ -80,7 +80,7 @@ func test_buy_and_unaffordable() -> void:
 			break
 	_check(bought, "buying an affordable card succeeds")
 	_check(main.run_state.has_upgrade(bought_id), "bought upgrade is marked owned")
-	_check(main.run_state.banked_cash == 2000 - price, "buying deducts the price")
+	_check(main.run_state.banked_cash == 12000 - price, "buying deducts the price")
 	_check(main.van_shop.sold[0] or main.van_shop.sold.has(true), "bought card is marked sold")
 
 	main.run_state.banked_cash = 0
@@ -100,8 +100,8 @@ func test_reroll() -> void:
 	await _open_shop_from_escape()
 	main.run_state.banked_cash = 200
 	main.van_shop.refresh()
-	_check(not main.van_shop.can_reroll(), "reroll is blocked when cash is under $250")
-	_check(not main.van_shop.reroll(), "reroll does nothing under $250")
+	_check(not main.van_shop.can_reroll(), "reroll is blocked when cash is under $500")
+	_check(not main.van_shop.reroll(), "reroll does nothing under $500")
 	_check(main.run_state.banked_cash == 200, "blocked reroll does not spend cash")
 
 	main.run_state.banked_cash = 800
@@ -109,7 +109,7 @@ func test_reroll() -> void:
 	var before: Array = main.van_shop.offers.duplicate()
 	_check(main.van_shop.can_reroll(), "reroll is available with enough cash")
 	_check(main.van_shop.reroll(), "reroll succeeds")
-	_check(main.run_state.banked_cash == 550, "reroll costs $250")
+	_check(main.run_state.banked_cash == 300, "reroll costs $500")
 	_check(main.van_shop.offers.size() == 3, "reroll still offers 3 cards")
 	_check(_offers_are_unique(main.van_shop.offers), "reroll offers stay unique")
 	_check(before != main.van_shop.offers, "reroll changes the offers")

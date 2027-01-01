@@ -232,12 +232,12 @@ func test_emp_cameras_and_countdown() -> void:
 func test_shop_gadgets_and_charge_flow() -> void:
 	await load_main()
 	_check(main.run_state.smoke_charges == 0 and main.run_state.emp_charges == 0, "new run starts with 0 gadget charges")
-	main.run_state.banked_cash = 2000
+	main.run_state.banked_cash = 10000
 	_check(main.run_state.buy_smoke(), "shop smoke purchase succeeds")
-	_check(main.run_state.banked_cash == 1600, "smoke purchase deducts $400")
+	_check(main.run_state.banked_cash == 7000, "smoke purchase deducts $3000")
 	_check(main.run_state.smoke_charges == 1, "smoke purchase adds 1 charge")
 	_check(main.run_state.buy_emp(), "shop EMP purchase succeeds")
-	_check(main.run_state.banked_cash == 1100, "EMP purchase deducts $500")
+	_check(main.run_state.banked_cash == 3500, "EMP purchase deducts $3500")
 	_check(main.run_state.emp_charges == 1, "EMP purchase adds 1 charge")
 	main.run_state.smoke_charges = 3
 	_check(not main.run_state.buy_smoke(), "smoke cannot exceed 3 charges")

@@ -253,7 +253,7 @@ func test_shop_sounds() -> void:
 	main.try_escape()
 	main.simulate(HeistConfig.ESCAPE_BANNER_TIME + 0.05)
 	_check(main.get_phase_name() == "SHOP", "the shop opens after escape")
-	main.run_state.banked_cash = 5000
+	main.run_state.banked_cash = 20000
 	main.van_shop.refresh()
 	main._on_shop_buy(0)
 	_check(main.audio.heard("ui_click"), "a shop button click plays ui_click")
