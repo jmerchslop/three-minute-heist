@@ -278,33 +278,63 @@ func _draw_placeholder(panel_id: int, rect: Rect2, alpha: float) -> void:
 	page_root.draw_string(font, rect.position + Vector2(12, 22), "PANEL %d" % panel_id, HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Color(1, 1, 1, 0.35 * alpha))
 
 
-func _draw_texts(panel: Dictionary, rect: Rect2) -> void:
+func visible_caption_rects() -> Array[Rect2]:
+	var rects: Array[Rect2] = []
+	if not open or pages.is_empty() or fading_page or fading_out:
+		return rects
+	for item in _text_layout(_panel()):
+		if str(item["kind"]) == "caption" and bool(item["visible"]):
+			rects.append(item["rect"])
+	return rects
+
+
+func _text_layout(panel: Dictionary) -> Array:
 	var font := ThemeDB.fallback_font
-	var y := 36.0
+	var margin := 24.0
+	var y := 48.0
+	var items: Array = []
 	for item in panel["texts"]:
-		var delay := float(item["delay"])
-		if panel_time < delay:
-			continue
-		var fade := clampf((panel_time - delay) / CutsceneData.TEXT_FADE, 0.0, 1.0)
 		var text := str(item["text"])
 		var kind := str(item["kind"])
-		# Text stays screen-sized: draw in overlay space after camera transform.
-		var screen := page_root.position + (rect.position + Vector2(16, y)) * camera_zoom
+		var text_size := font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, 16 if kind != "sfx" else 28)
+		var box_w := minf(1280.0 - margin * 2.0, text_size.x + 24.0)
+		var box_h := 36.0 if kind != "sfx" else 40.0
+		var rect := Rect2(Vector2(margin, y), Vector2(box_w, box_h))
+		rect.position.x = clampf(rect.position.x, margin, 1280.0 - margin - rect.size.x)
+		rect.position.y = clampf(rect.position.y, margin, 720.0 - margin - rect.size.y)
+		var delay := float(item["delay"])
+		items.append({
+			"kind": kind,
+			"text": text,
+			"rect": rect,
+			"visible": panel_time >= delay,
+			"fade": clampf((panel_time - delay) / CutsceneData.TEXT_FADE, 0.0, 1.0),
+		})
+		y += box_h + 10.0
+	return items
+
+
+func _draw_texts(panel: Dictionary, _rect: Rect2) -> void:
+	var font := ThemeDB.fallback_font
+	for item in _text_layout(panel):
+		if not bool(item["visible"]):
+			continue
+		var fade := float(item["fade"])
+		var rect: Rect2 = item["rect"]
+		var text := str(item["text"])
+		var kind := str(item["kind"])
 		if kind == "caption":
-			overlay.draw_rect(Rect2(screen, Vector2(420, 36)), Color(PAPER, fade))
-			overlay.draw_rect(Rect2(screen, Vector2(420, 36)), Color(INK, fade), false, 2.0)
-			overlay.draw_string(font, screen + Vector2(10, 24), text, HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Color(INK, fade))
-			y += 44.0
+			overlay.draw_rect(rect, Color(PAPER, fade))
+			overlay.draw_rect(rect, Color(INK, fade), false, 2.0)
+			overlay.draw_string(font, rect.position + Vector2(10, 24), text, HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Color(INK, fade))
 		elif kind == "speech":
-			overlay.draw_rect(Rect2(screen, Vector2(460, 36)), Color(1, 1, 1, fade))
-			overlay.draw_rect(Rect2(screen, Vector2(460, 36)), Color(INK, fade), false, 2.0)
-			overlay.draw_colored_polygon(PackedVector2Array([screen + Vector2(24, 36), screen + Vector2(40, 36), screen + Vector2(28, 50)]), Color(1, 1, 1, fade))
-			overlay.draw_string(font, screen + Vector2(10, 24), text, HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Color(INK, fade))
-			y += 48.0
+			overlay.draw_rect(rect, Color(1, 1, 1, fade))
+			overlay.draw_rect(rect, Color(INK, fade), false, 2.0)
+			overlay.draw_colored_polygon(PackedVector2Array([rect.position + Vector2(24, rect.size.y), rect.position + Vector2(40, rect.size.y), rect.position + Vector2(28, rect.size.y + 14)]), Color(1, 1, 1, fade))
+			overlay.draw_string(font, rect.position + Vector2(10, 24), text, HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Color(INK, fade))
 		else:
-			overlay.draw_string(font, screen + Vector2(2, 24), text, HORIZONTAL_ALIGNMENT_LEFT, -1, 28, Color(INK, fade))
-			overlay.draw_string(font, screen + Vector2(0, 22), text, HORIZONTAL_ALIGNMENT_LEFT, -1, 28, Color(GOLD, fade))
-			y += 40.0
+			overlay.draw_string(font, rect.position + Vector2(2, 28), text, HORIZONTAL_ALIGNMENT_LEFT, -1, 28, Color(INK, fade))
+			overlay.draw_string(font, rect.position + Vector2(0, 26), text, HORIZONTAL_ALIGNMENT_LEFT, -1, 28, Color(GOLD, fade))
 
 
 func _draw_overlay() -> void:
