@@ -90,6 +90,10 @@ var trespass_cooldown: float = 0.0
 var camera_servo_cooldown: float = 0.0
 var hover_cooldown: float = 0.0
 var detection_rose: bool = false
+var story_save: RefCounted
+var cutscene: CanvasLayer
+var script_run: bool = false
+var cutscene_writes_save: bool = false
 var vault_banner_left: float = 0.0
 var vault_ping_left: float = 0.0
 var vault_wrong_left: float = 0.0
@@ -171,6 +175,15 @@ func _ready() -> void:
 	dialogue.set_script(load("res://scripts/dialogue_box.gd"))
 	dialogue.name = "DialogueBox"
 	add_child(dialogue)
+	cutscene = CanvasLayer.new()
+	cutscene.set_script(load("res://scripts/comic_cutscene.gd"))
+	cutscene.name = "ComicCutscene"
+	add_child(cutscene)
+	cutscene.cutscene_finished.connect(_on_cutscene_finished)
+	story_save = load("res://scripts/story_save.gd").new()
+	script_run = OS.get_cmdline_args().has("--script")
+	if not script_run:
+		story_save.load_save()
 	audio = Node.new()
 	audio.name = "AudioManager"
 	audio.set_script(load("res://scripts/audio_manager.gd"))
@@ -182,9 +195,14 @@ func _ready() -> void:
 	add_child(drops_root)
 	start_new_run()
 	boot_ok = true
+	_maybe_play_intro()
 
 
 func _input(event: InputEvent) -> void:
+	if cutscene != null and cutscene.is_playing():
+		if cutscene.handle_input(event):
+			get_viewport().set_input_as_handled()
+		return
 	if dialogue != null and dialogue.is_dialogue_open():
 		if dialogue.handle_input(event):
 			get_viewport().set_input_as_handled()
@@ -195,7 +213,15 @@ func _input(event: InputEvent) -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
+	if cutscene != null and cutscene.is_playing():
+		get_viewport().set_input_as_handled()
+		return
 	if dialogue != null and dialogue.is_dialogue_open():
+		get_viewport().set_input_as_handled()
+		return
+	if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_F7 and OS.is_debug_build():
+		if dialogue == null or not dialogue.is_dialogue_open():
+			play_intro(false)
 		get_viewport().set_input_as_handled()
 		return
 	if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_F8 and OS.is_debug_build():
@@ -230,13 +256,44 @@ func _unhandled_input(event: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 
 
+func _process(delta: float) -> void:
+	if cutscene != null and cutscene.is_playing():
+		cutscene.tick(delta)
+
+
 func _physics_process(delta: float) -> void:
 	if paused:
+		return
+	if cutscene != null and cutscene.is_playing():
 		return
 	if dialogue != null and dialogue.is_dialogue_open():
 		_tick_audio(delta)
 		return
 	simulate(delta)
+
+
+func is_cutscene_playing() -> bool:
+	return cutscene != null and cutscene.is_playing()
+
+
+func play_intro(write_save: bool) -> void:
+	if cutscene == null:
+		return
+	cutscene_writes_save = write_save
+	cutscene.start_cutscene(CutsceneData.INTRO)
+
+
+func _maybe_play_intro() -> void:
+	if script_run:
+		return
+	if story_save != null and not story_save.intro_seen():
+		play_intro(true)
+
+
+func _on_cutscene_finished(_cutscene_id: String, _skipped: bool) -> void:
+	if cutscene_writes_save and story_save != null:
+		story_save.mark_intro_seen()
+	cutscene_writes_save = false
 
 
 func start_conversation(id: String) -> bool:
@@ -251,6 +308,8 @@ func is_dialogue_open() -> bool:
 
 func simulate(delta: float) -> void:
 	_tick_audio(delta)
+	if cutscene != null and cutscene.is_playing():
+		return
 	if dialogue != null and dialogue.is_dialogue_open():
 		return
 	if phase == Phase.ESCAPED:
