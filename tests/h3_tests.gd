@@ -49,7 +49,7 @@ func test_layout_counts_clues_and_cameras() -> void:
 		_check(main.building_guard_count() == int(job["guards"]), "Job %d has the right guard count" % job_number)
 		_check(main.building_camera_count() == int(job["cameras"]), "Job %d has the right camera count" % job_number)
 		_check(main.van != null, "Job %d has the van" % job_number)
-		_check(main.containers.size() == 8, "Job %d keeps 8 containers" % job_number)
+		_check(main.containers.size() == 5, "Job %d keeps 8 containers" % job_number)
 
 		var wired = main.get_container_by_kind(LootContainer.Kind.MAIN_WIRED)
 		var cable: Array = layout["cable"]

@@ -77,6 +77,7 @@ func test_bag_shop_ladder() -> void:
 func test_greed_carry_and_overload() -> void:
 	await load_main()
 	main.mask_up()
+	main.show_floor_now(3)
 	var drawers = main.get_containers_by_kind(LootContainer.Kind.DRAWER)
 	var decoys = main.get_containers_by_kind(LootContainer.Kind.DECOY)
 	main.finish_container(drawers[0])

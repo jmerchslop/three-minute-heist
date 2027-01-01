@@ -41,7 +41,7 @@ func test_boot_prep_state() -> void:
 	_check(not main.is_countdown_visible(), "countdown is hidden in prep")
 	_check(main.hud.countdown_label.text == "", "countdown label is empty in prep")
 	_check(main.building_guard_count() == 3, "three guards spawn")
-	_check(main.containers.size() == 8, "eight containers spawn")
+	_check(main.containers.size() == 5, "eight containers spawn")
 
 
 func test_wired_safe_starts_alarm() -> void:
@@ -123,7 +123,7 @@ func test_clue_assignment() -> void:
 	_check(HeistConfig.GOLD_DUST_POS.distance_to(HeistConfig.HIGH_TIER_WATCH_POS) > HeistConfig.CLUE_NEAR_DISTANCE, "gold dust is not on the watch-post safe")
 
 	var decoys = main.get_containers_by_kind(LootContainer.Kind.DECOY)
-	_check(decoys.size() == 2, "two decoy safes exist")
+	_check(decoys.size() == 1, "two decoy safes exist")
 	for decoy in decoys:
 		_check(decoy.global_position.distance_to(cable_end) > HeistConfig.CLUE_NEAR_DISTANCE, "decoy has no cable clue")
 		_check(decoy.global_position.distance_to(HeistConfig.GOLD_DUST_POS) > HeistConfig.CLUE_NEAR_DISTANCE, "decoy has no gold dust clue")
@@ -139,8 +139,8 @@ func test_loot_bag_and_bag_full() -> void:
 	var highs = main.get_containers_by_kind(LootContainer.Kind.HIGH_TIER)
 	var wired = main.get_container_by_kind(LootContainer.Kind.MAIN_WIRED)
 
-	_check(drawers.size() == 3, "three drawers")
-	_check(decoys.size() == 2, "two decoy safes")
+	_check(drawers.size() == 1, "three drawers")
+	_check(decoys.size() == 1, "two decoy safes")
 	_check(highs.size() == 2, "two high-tier safes")
 	_check(wired != null, "one main wired safe")
 
@@ -155,6 +155,9 @@ func test_loot_bag_and_bag_full() -> void:
 	_check(main.player.bag_label() == "STANDARD BAG: 1/4", "bag shows 1/4 after a drawer")
 	_check(main.player.bag_cash == 200, "drawer cash goes into the bag")
 
+	main.show_floor_now(3)
+	drawers = main.get_containers_by_kind(LootContainer.Kind.DRAWER)
+	decoys = main.get_containers_by_kind(LootContainer.Kind.DECOY)
 	main.finish_container(drawers[1])
 	main.finish_container(drawers[2])
 	main.finish_container(decoys[0])

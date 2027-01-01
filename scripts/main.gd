@@ -719,29 +719,60 @@ func _configure_containers() -> void:
 	var job: Dictionary = HeistConfig.job_data(run_state.job_number)
 	var payout: float = float(job["payout"]) * HeistConfig.floor_loot_mult(floor_number)
 	var hold_mult: float = run_state.hold_multiplier()
+	var specs: Array = _active_container_specs()
+	if containers.size() != specs.size():
+		for container in containers:
+			container.queue_free()
+		containers.clear()
 	if containers.is_empty():
-		_add_container(LootContainer.Kind.MAIN_WIRED, current_layout["main_safe"], payout, hold_mult)
-		_add_container(LootContainer.Kind.HIGH_TIER, current_layout["high_watch"], payout, hold_mult)
-		_add_container(LootContainer.Kind.HIGH_TIER, current_layout["high_dust"], payout, hold_mult)
-		_add_container(LootContainer.Kind.DECOY, current_layout["decoy_a"], payout, hold_mult)
-		_add_container(LootContainer.Kind.DECOY, current_layout["decoy_b"], payout, hold_mult)
-		_add_container(LootContainer.Kind.DRAWER, current_layout["drawer_a"], payout, hold_mult)
-		_add_container(LootContainer.Kind.DRAWER, current_layout["drawer_b"], payout, hold_mult)
-		_add_container(LootContainer.Kind.DRAWER, current_layout["drawer_c"], payout, hold_mult)
+		for spec in specs:
+			_add_container(int(spec["kind"]), spec["pos"], payout, hold_mult)
 		return
-	var positions: Array = [
-		current_layout["main_safe"],
-		current_layout["high_watch"],
-		current_layout["high_dust"],
-		current_layout["decoy_a"],
-		current_layout["decoy_b"],
-		current_layout["drawer_a"],
-		current_layout["drawer_b"],
-		current_layout["drawer_c"],
-	]
 	for i in containers.size():
-		containers[i].setup(containers[i].kind, positions[i], payout, hold_mult)
+		containers[i].setup(int(specs[i]["kind"]), specs[i]["pos"], payout, hold_mult)
 		containers[i].reset_container()
+
+
+func _containers_match_floor() -> bool:
+	var specs: Array = _active_container_specs()
+	if containers.size() != specs.size():
+		return false
+	for i in containers.size():
+		if containers[i].kind != int(specs[i]["kind"]):
+			return false
+		if containers[i].global_position.distance_to(specs[i]["pos"]) > 0.5:
+			return false
+	return true
+
+
+func _active_container_specs() -> Array:
+	var specs: Array = [
+		{"kind": LootContainer.Kind.MAIN_WIRED, "pos": current_layout["main_safe"]},
+		{"kind": LootContainer.Kind.HIGH_TIER, "pos": current_layout["high_watch"]},
+		{"kind": LootContainer.Kind.HIGH_TIER, "pos": current_layout["high_dust"]},
+	]
+	var rng := RandomNumberGenerator.new()
+	rng.seed = run_state.floor_seed(run_state.job_number, floor_number) + 7919
+	var decoys: Array = [current_layout["decoy_a"], current_layout["decoy_b"]]
+	var drawers: Array = [current_layout["drawer_a"], current_layout["drawer_b"], current_layout["drawer_c"]]
+	if floor_number <= 1:
+		specs.append({"kind": LootContainer.Kind.DECOY, "pos": decoys[rng.randi_range(0, 1)]})
+		specs.append({"kind": LootContainer.Kind.DRAWER, "pos": drawers[rng.randi_range(0, 2)]})
+	elif floor_number == 2:
+		specs.append({"kind": LootContainer.Kind.DECOY, "pos": decoys[0]})
+		specs.append({"kind": LootContainer.Kind.DECOY, "pos": decoys[1]})
+		var skip := rng.randi_range(0, 2)
+		for i in drawers.size():
+			if i != skip:
+				specs.append({"kind": LootContainer.Kind.DRAWER, "pos": drawers[i]})
+	else:
+		specs.append({"kind": LootContainer.Kind.DECOY, "pos": decoys[0]})
+		specs.append({"kind": LootContainer.Kind.DECOY, "pos": decoys[1]})
+		for drawer_pos in drawers:
+			specs.append({"kind": LootContainer.Kind.DRAWER, "pos": drawer_pos})
+		specs.append({"kind": LootContainer.Kind.DRAWER, "pos": Vector2(170.0, 520.0)})
+		specs.append({"kind": LootContainer.Kind.DRAWER, "pos": Vector2(1130.0, 140.0)})
+	return specs
 
 
 func _reset_guards() -> void:
@@ -2011,7 +2042,7 @@ func _show_floor(floor_n: int, restore: bool) -> void:
 		wall_layer.queue_redraw()
 	scouted = state.get("scouted", {}).duplicate()
 	clue_seen = state.get("clue_seen", {}).duplicate()
-	if containers.size() == 8:
+	if _containers_match_floor():
 		_configure_containers()
 	else:
 		_rebuild_containers()

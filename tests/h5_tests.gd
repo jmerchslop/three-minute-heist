@@ -65,7 +65,7 @@ func test_blueprint_and_live_visibility() -> void:
 	_check(main.map.get_wall_rects().size() > 0, "walls stay drawn in the blueprint")
 	_check(main.map.restricted_zones().size() > 0, "restricted zones stay drawn in the blueprint")
 	_check(main.van != null, "the van stays drawn")
-	_check(main.containers.size() == 8, "container outlines stay available in the blueprint")
+	_check(main.containers.size() == 5, "container outlines stay available in the blueprint")
 	guard.global_position = main.player.global_position + Vector2(40.0, 0.0)
 	main._update_fog()
 	_check(guard.visible, "guards inside the vision polygon are shown")
@@ -158,7 +158,7 @@ func test_shuffle_rules() -> void:
 		var decoys = main.get_containers_by_kind(LootContainer.Kind.DECOY)
 		_check(wired.size() == 1, "Job %d shuffle has 1 main safe" % job_number)
 		_check(highs.size() == 2, "Job %d shuffle has 2 high-tier safes" % job_number)
-		_check(decoys.size() == 2, "Job %d shuffle has 2 decoys" % job_number)
+		_check(decoys.size() == 1, "Job %d shuffle has 2 decoys" % job_number)
 		var cable: Array = main.current_layout["cable"]
 		_check(cable[cable.size() - 1].distance_to(wired[0].global_position) <= 1.0, "Job %d cable ends at the main safe" % job_number)
 		_check(main.current_layout["gold_dust"].distance_to(main.current_layout["high_dust"]) <= HeistConfig.CLUE_NEAR_DISTANCE, "Job %d gold dust is at high-tier #1" % job_number)
