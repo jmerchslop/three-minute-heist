@@ -1,0 +1,153 @@
+extends SceneTree
+
+## Headless checks for H30 intro comic art.
+
+var passed: int = 0
+var failed: int = 0
+var main: Node = null
+
+const SIZES := {
+	"comic_page_bg": Vector2(1280, 720),
+	"comic_rain_far": Vector2(1280, 1280),
+	"comic_rain_near": Vector2(1280, 1280),
+	"comic_caption_box": Vector2(480, 120),
+	"comic_bubble": Vector2(480, 160),
+	"comic_bubble_tail": Vector2(48, 48),
+	"comic_sfx_burst": Vector2(256, 160),
+	"intro_p1_bg": Vector2(2464, 760),
+	"intro_p1_mid": Vector2(2464, 760),
+	"intro_p1_lamp_glow": Vector2(2464, 760),
+	"intro_p1_fg": Vector2(2464, 760),
+	"intro_p2_bg": Vector2(1216, 552),
+	"intro_p2_notice": Vector2(1216, 552),
+	"intro_p2_mid": Vector2(1216, 552),
+	"intro_p2_fg": Vector2(1216, 552),
+	"intro_p3_bg": Vector2(1216, 552),
+	"intro_p3_mid": Vector2(1216, 552),
+	"intro_p3_fg": Vector2(1216, 552),
+	"intro_p4_bg": Vector2(1040, 660),
+	"intro_p4_mid": Vector2(1040, 660),
+	"intro_p4_phone_lit": Vector2(1040, 660),
+	"intro_p4_buzz_lines": Vector2(1040, 660),
+	"intro_p5_bg": Vector2(1392, 660),
+	"intro_p5_mid": Vector2(1392, 660),
+	"intro_p5_fg": Vector2(1392, 660),
+	"intro_p6_bg": Vector2(2464, 652),
+	"intro_p6_headlights": Vector2(2464, 652),
+	"intro_p6_mid": Vector2(2464, 652),
+	"intro_p6_fg": Vector2(2464, 652),
+}
+
+
+func _initialize() -> void:
+	await _run_all()
+	print("")
+	print("H30 tests: %d passed, %d failed" % [passed, failed])
+	quit(0 if failed == 0 else 1)
+
+
+func _run_all() -> void:
+	test_art_files()
+	await load_main()
+	test_default_art()
+	test_missing_layer_fallback()
+	test_all_missing_still_plays()
+	_free_main()
+
+
+func test_art_files() -> void:
+	_check(CutsceneData.ART_FILES.size() == 29, "the intro pack lists 29 game textures")
+	for name in CutsceneData.ART_FILES:
+		var path: String = CutsceneData.INTRO_DIR + str(name) + ".png"
+		var texture: Texture2D = load(path)
+		_check(texture != null, "%s loads" % path)
+		if texture != null:
+			_check(texture.get_size() == SIZES[name], "%s has its native size" % name)
+	_check(CutsceneData.PANEL_LAYERS[1] == ["intro_p1_bg", "intro_p1_mid", "intro_p1_lamp_glow", "intro_p1_fg"], "panel 1 layers stay in order")
+	_check(CutsceneData.PANEL_LAYERS[2] == ["intro_p2_bg", "intro_p2_notice", "intro_p2_mid", "intro_p2_fg"], "panel 2 layers stay in order")
+	_check(CutsceneData.PANEL_LAYERS[4] == ["intro_p4_bg", "intro_p4_mid", "intro_p4_phone_lit", "intro_p4_buzz_lines"], "panel 4 layers stay in order")
+	_check(CutsceneData.PANEL_LAYERS[6] == ["intro_p6_bg", "intro_p6_headlights", "intro_p6_mid", "intro_p6_fg"], "panel 6 layers stay in order")
+	var texts: Array = []
+	for page in CutsceneData.INTRO["pages"]:
+		for panel in page["panels"]:
+			for item in panel["texts"]:
+				texts.append(str(item["text"]))
+	_check(texts == [
+		"Three days of rain.",
+		"Rent was already two weeks late.",
+		"You're out by morning.",
+		"I don't carry anyone twice.",
+		"A steady job would've covered it.",
+		"That was never going to happen.",
+		"Then the burner phone buzzed.",
+		"BZZT BZZT",
+		"It's Sal. You still drive like you used to?",
+		"Corner Bank. Tonight. I'll be in the van.",
+		"No 9-to-5. No second notice.",
+		"One job.",
+	], "intro text strings are unchanged")
+
+
+func test_default_art() -> void:
+	main.cutscene.clear_missing_overrides()
+	main.play_intro(false)
+	_check(main.cutscene.page_root.texture_filter == CanvasItem.TEXTURE_FILTER_LINEAR, "cutscene art uses linear filtering")
+	for panel_id in [1, 2, 3, 4, 5, 6]:
+		_check(main.cutscene.panel_uses_art(panel_id), "panel %d uses the comic art" % panel_id)
+	_check(main.cutscene.panel_uses_art(1), "placeholder labels are absent when all art is present")
+	main.cutscene.skip()
+	main.cutscene.tick(0.5)
+
+
+func test_missing_layer_fallback() -> void:
+	main.cutscene.clear_missing_overrides()
+	main.cutscene.treat_as_missing("res://assets/sprites/intro/intro_p2_notice.png")
+	main.play_intro(false)
+	_check(not main.cutscene.panel_uses_art(2), "a missing panel 2 layer falls back to the placeholder")
+	_check(main.cutscene.panel_uses_art(1) and main.cutscene.panel_uses_art(3), "other panels still use art")
+	main.cutscene.skip()
+	main.cutscene.tick(0.5)
+	main.cutscene.clear_missing_overrides()
+
+
+func test_all_missing_still_plays() -> void:
+	main.cutscene.clear_missing_overrides()
+	for name in CutsceneData.ART_FILES:
+		main.cutscene.treat_as_missing(CutsceneData.INTRO_DIR + str(name) + ".png")
+	main.play_intro(false)
+	_check(main.is_cutscene_playing(), "the intro still starts when all art is missing")
+	_check(not main.cutscene.panel_uses_art(1), "missing art uses the code-drawn panel")
+	var elapsed := 0.0
+	while main.is_cutscene_playing() and elapsed < 35.0:
+		main.cutscene.tick(1.0 / 60.0)
+		elapsed += 1.0 / 60.0
+	_check(not main.is_cutscene_playing(), "the intro still finishes with code-drawn panels, page, rain, and text")
+	main.cutscene.clear_missing_overrides()
+
+
+func load_main() -> void:
+	_free_main()
+	var packed: PackedScene = load("res://scenes/main.tscn")
+	main = packed.instantiate()
+	root.add_child(main)
+	await process_frame
+	await physics_frame
+	main.set_physics_process(false)
+	main.start_job_with_seed(70)
+	await physics_frame
+
+
+func _free_main() -> void:
+	if main != null and is_instance_valid(main):
+		main.queue_free()
+		main = null
+	await process_frame
+
+
+func _check(condition: bool, label: String) -> void:
+	if condition:
+		passed += 1
+		print("PASS: %s" % label)
+	else:
+		failed += 1
+		print("FAIL: %s" % label)

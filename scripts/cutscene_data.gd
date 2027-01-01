@@ -11,6 +11,28 @@ const CAMERA_TIME := 0.8
 const TEXT_FADE := 0.2
 
 # Sketchbook brief rectangles on the 1280x720 page.
+const INTRO_DIR := "res://assets/sprites/intro/"
+
+const PANEL_LAYERS := {
+	1: ["intro_p1_bg", "intro_p1_mid", "intro_p1_lamp_glow", "intro_p1_fg"],
+	2: ["intro_p2_bg", "intro_p2_notice", "intro_p2_mid", "intro_p2_fg"],
+	3: ["intro_p3_bg", "intro_p3_mid", "intro_p3_fg"],
+	4: ["intro_p4_bg", "intro_p4_mid", "intro_p4_phone_lit", "intro_p4_buzz_lines"],
+	5: ["intro_p5_bg", "intro_p5_mid", "intro_p5_fg"],
+	6: ["intro_p6_bg", "intro_p6_headlights", "intro_p6_mid", "intro_p6_fg"],
+}
+
+const ART_FILES := [
+	"comic_page_bg", "comic_rain_far", "comic_rain_near",
+	"comic_caption_box", "comic_bubble", "comic_bubble_tail", "comic_sfx_burst",
+	"intro_p1_bg", "intro_p1_mid", "intro_p1_lamp_glow", "intro_p1_fg",
+	"intro_p2_bg", "intro_p2_notice", "intro_p2_mid", "intro_p2_fg",
+	"intro_p3_bg", "intro_p3_mid", "intro_p3_fg",
+	"intro_p4_bg", "intro_p4_mid", "intro_p4_phone_lit", "intro_p4_buzz_lines",
+	"intro_p5_bg", "intro_p5_mid", "intro_p5_fg",
+	"intro_p6_bg", "intro_p6_headlights", "intro_p6_mid", "intro_p6_fg",
+]
+
 const PANEL_RECTS := {
 	1: Rect2(24, 24, 1232, 380),
 	2: Rect2(24, 420, 608, 276),

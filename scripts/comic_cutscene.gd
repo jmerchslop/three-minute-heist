@@ -35,6 +35,9 @@ var page_root: Node2D
 var overlay: Control
 var hint: Label
 var backdrop: ColorRect
+var art: Dictionary = {}
+var force_missing: Dictionary = {}
+var panel_started: Dictionary = {}
 
 
 func _ready() -> void:
@@ -63,6 +66,8 @@ func _ready() -> void:
 	hint.add_theme_color_override("font_color", Color(0.85, 0.88, 0.9, 0.8))
 	overlay.add_child(hint)
 	page_root.draw.connect(_draw_page)
+	page_root.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+	overlay.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
 	set_process(false)
 
 
@@ -93,6 +98,8 @@ func start_cutscene(data: Dictionary) -> void:
 	fading_out = false
 	skipped = false
 	rain_time = 0.0
+	panel_started.clear()
+	_load_art()
 	open = true
 	visible = true
 	_begin_panel()
@@ -170,8 +177,42 @@ func _panel() -> Dictionary:
 	return pages[page_index]["panels"][panel_index]
 
 
+func treat_as_missing(path: String) -> void:
+	force_missing[path] = true
+
+
+func clear_missing_overrides() -> void:
+	force_missing.clear()
+
+
+func panel_uses_art(panel_id: int) -> bool:
+	return _panel_art_ready(panel_id)
+
+
+func _load_art() -> void:
+	art.clear()
+	for name in CutsceneData.ART_FILES:
+		var path: String = CutsceneData.INTRO_DIR + str(name) + ".png"
+		if force_missing.has(path) or not ResourceLoader.exists(path):
+			art[name] = null
+		else:
+			art[name] = load(path)
+
+
+func _tex(name: String) -> Texture2D:
+	return art.get(name, null)
+
+
+func _panel_art_ready(panel_id: int) -> bool:
+	for name in CutsceneData.PANEL_LAYERS[panel_id]:
+		if _tex(str(name)) == null:
+			return false
+	return true
+
+
 func _begin_panel() -> void:
 	panel_time = 0.0
+	panel_started[current_panel_id()] = true
 	var panel: Dictionary = _panel()
 	var rect: Rect2 = CutsceneData.PANEL_RECTS[int(panel["id"])]
 	camera_from_pos = camera_pos
@@ -217,13 +258,18 @@ func _tick_camera(delta: float) -> void:
 func _finish(was_skipped: bool) -> void:
 	open = false
 	visible = false
+	art.clear()
 	cutscene_finished.emit(cutscene_id, was_skipped)
 
 
 func _draw_page() -> void:
 	page_root.scale = Vector2(camera_zoom, camera_zoom)
 	page_root.position = Vector2(640, 360) - camera_pos * camera_zoom
-	page_root.draw_rect(Rect2(0, 0, 1280, 720), INK)
+	var page_bg := _tex("comic_page_bg")
+	if page_bg != null:
+		page_root.draw_texture_rect(page_bg, Rect2(0, 0, 1280, 720), false)
+	else:
+		page_root.draw_rect(Rect2(0, 0, 1280, 720), INK)
 	if pages.is_empty():
 		return
 	var panels: Array = pages[page_index]["panels"]
@@ -258,10 +304,13 @@ func _draw_panel(panel: Dictionary, current: bool) -> void:
 	if current and float(panel["shake"]) > 0.0 and panel_time < float(panel["shake"]) + 0.35:
 		shake = Vector2(sin(panel_time * 60.0), cos(panel_time * 47.0)) * 3.0
 	draw_rect.position += shake
-	page_root.draw_rect(draw_rect, Color(SLATE, alpha))
+	var panel_id := int(panel["id"])
+	if _panel_art_ready(panel_id):
+		_draw_art_panel(panel_id, draw_rect, alpha, current)
+	else:
+		page_root.draw_rect(draw_rect, Color(SLATE, alpha))
+		_draw_placeholder(panel_id, draw_rect, alpha)
 	page_root.draw_rect(draw_rect, Color(INK, alpha), false, 4.0)
-	_draw_placeholder(int(panel["id"]), draw_rect, alpha)
-	pass
 
 
 func _draw_placeholder(panel_id: int, rect: Rect2, alpha: float) -> void:
@@ -309,8 +358,8 @@ func _text_layout(panel: Dictionary) -> Array:
 		var text := str(item["text"])
 		var kind := str(item["kind"])
 		var text_size := font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, 16 if kind != "sfx" else 28)
-		var box_w := minf(1280.0 - margin * 2.0, text_size.x + 24.0)
-		var box_h := 36.0 if kind != "sfx" else 40.0
+		var box_w := minf(1280.0 - margin * 2.0, maxf(text_size.x + 28.0, 96.0))
+		var box_h := 48.0 if kind != "sfx" else 56.0
 		var rect := Rect2(Vector2(margin, y), Vector2(box_w, box_h))
 		rect.position.x = clampf(rect.position.x, margin, 1280.0 - margin - rect.size.x)
 		rect.position.y = clampf(rect.position.y, margin, 720.0 - margin - rect.size.y)
@@ -336,28 +385,151 @@ func _draw_texts(panel: Dictionary, _rect: Rect2) -> void:
 		var text := str(item["text"])
 		var kind := str(item["kind"])
 		if kind == "caption":
-			overlay.draw_rect(rect, Color(PAPER, fade))
-			overlay.draw_rect(rect, Color(INK, fade), false, 2.0)
+			if _tex("comic_caption_box") != null:
+				_draw_nine(overlay, _tex("comic_caption_box"), rect, 20.0, fade)
+			else:
+				overlay.draw_rect(rect, Color(PAPER, fade))
+				overlay.draw_rect(rect, Color(INK, fade), false, 2.0)
 			overlay.draw_string(font, rect.position + Vector2(10, 24), text, HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Color(INK, fade))
 		elif kind == "speech":
-			overlay.draw_rect(rect, Color(1, 1, 1, fade))
-			overlay.draw_rect(rect, Color(INK, fade), false, 2.0)
-			overlay.draw_colored_polygon(PackedVector2Array([rect.position + Vector2(24, rect.size.y), rect.position + Vector2(40, rect.size.y), rect.position + Vector2(28, rect.size.y + 14)]), Color(1, 1, 1, fade))
+			if _tex("comic_bubble") != null and _tex("comic_bubble_tail") != null:
+				_draw_nine(overlay, _tex("comic_bubble"), rect, 40.0, fade)
+				_draw_tail(rect, current_panel_id(), fade)
+			else:
+				overlay.draw_rect(rect, Color(1, 1, 1, fade))
+				overlay.draw_rect(rect, Color(INK, fade), false, 2.0)
+				overlay.draw_colored_polygon(PackedVector2Array([rect.position + Vector2(24, rect.size.y), rect.position + Vector2(40, rect.size.y), rect.position + Vector2(28, rect.size.y + 14)]), Color(1, 1, 1, fade))
 			overlay.draw_string(font, rect.position + Vector2(10, 24), text, HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Color(INK, fade))
 		else:
+			if _tex("comic_sfx_burst") != null:
+				var burst := Rect2(rect.position + Vector2(-20, -8), Vector2(180, 70))
+				overlay.draw_set_transform(burst.get_center(), deg_to_rad(-8.0), Vector2.ONE)
+				overlay.draw_texture_rect(_tex("comic_sfx_burst"), Rect2(-burst.size * 0.5, burst.size), false, Color(1, 1, 1, fade))
+				overlay.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 			overlay.draw_string(font, rect.position + Vector2(2, 28), text, HORIZONTAL_ALIGNMENT_LEFT, -1, 28, Color(INK, fade))
-			overlay.draw_string(font, rect.position + Vector2(0, 26), text, HORIZONTAL_ALIGNMENT_LEFT, -1, 28, Color(GOLD, fade))
+			if _tex("comic_sfx_burst") == null:
+				overlay.draw_string(font, rect.position + Vector2(0, 26), text, HORIZONTAL_ALIGNMENT_LEFT, -1, 28, Color(GOLD, fade))
+
+
+func _draw_art_panel(panel_id: int, rect: Rect2, alpha: float, current: bool) -> void:
+	var shift := _parallax_shift(rect)
+	var grow := 1.06
+	for name in CutsceneData.PANEL_LAYERS[panel_id]:
+		var layer := str(name)
+		var opacity := alpha * _layer_opacity(panel_id, layer, current)
+		if opacity <= 0.0:
+			continue
+		var dest := _layer_rect(rect, grow, shift, layer)
+		if layer == "intro_p2_notice" and current:
+			dest = _notice_rect(dest)
+		page_root.draw_texture_rect(_tex(layer), dest, false, Color(1, 1, 1, opacity))
+
+
+func _parallax_shift(rect: Rect2) -> Vector2:
+	var delta := camera_pos - rect.get_center()
+	return Vector2(clampf(delta.x / 40.0, -1.0, 1.0), clampf(delta.y / 40.0, -1.0, 1.0)) * 8.0
+
+
+func _layer_rect(rect: Rect2, grow: float, shift: Vector2, layer: String) -> Rect2:
+	var size := rect.size * grow
+	var origin := rect.get_center() - size * 0.5
+	var group_shift := shift
+	if layer.ends_with("_bg") or layer.ends_with("lamp_glow") or layer.ends_with("headlights"):
+		group_shift = -shift
+	elif layer.ends_with("_fg"):
+		group_shift = shift * 1.15
+	return Rect2(origin + group_shift, size)
+
+
+func _layer_opacity(panel_id: int, layer: String, current: bool) -> float:
+	var t := panel_time if current else 99.0
+	if layer == "intro_p1_lamp_glow":
+		var cycle := fmod(t, 2.4)
+		if cycle < 1.8:
+			return 1.0
+		if cycle < 1.88:
+			return 0.25
+		if cycle < 1.98:
+			return 1.0
+		if cycle < 2.10:
+			return 0.40
+		return 1.0
+	if layer == "intro_p2_notice":
+		if not current:
+			return 1.0
+		if t < 0.25:
+			return 0.0
+		return clampf((t - 0.25) / 0.20, 0.0, 1.0)
+	if layer == "intro_p4_phone_lit" or layer == "intro_p4_buzz_lines":
+		if not current:
+			return 1.0
+		return 1.0 if fmod(t, 0.60) < 0.35 else 0.0
+	if layer == "intro_p6_headlights":
+		if not current:
+			return 1.0
+		if t < 0.3:
+			return 0.0
+		return clampf((t - 0.3) / 0.6, 0.0, 1.0)
+	return 1.0
+
+
+func _notice_rect(dest: Rect2) -> Rect2:
+	var t := panel_time
+	var scale := 1.0
+	if t >= 0.25 and t < 0.45:
+		scale = lerpf(1.3, 1.0, (t - 0.25) / 0.20)
+	elif t < 0.25:
+		scale = 1.3
+	var paper := dest.position + Vector2(284.0, 157.0) * (dest.size / Vector2(608, 276))
+	var size := dest.size * scale
+	return Rect2(paper - (paper - dest.position) * scale, size)
+
+
+func _draw_nine(target: CanvasItem, texture: Texture2D, rect: Rect2, margin: float, fade: float) -> void:
+	var style := StyleBoxTexture.new()
+	style.texture = texture
+	style.texture_margin_left = margin
+	style.texture_margin_right = margin
+	style.texture_margin_top = margin
+	style.texture_margin_bottom = margin
+	style.modulate_color = Color(1, 1, 1, fade)
+	target.draw_style_box(style, rect)
+
+
+func _draw_tail(bubble: Rect2, panel_id: int, fade: float) -> void:
+	var tail := _tex("comic_bubble_tail")
+	var angle := 0.0
+	var pos := bubble.position + Vector2(bubble.size.x - 36.0, bubble.size.y - 6.0)
+	if panel_id == 2:
+		angle = -PI * 0.5
+		pos = bubble.position + Vector2(bubble.size.x - 4.0, 18.0)
+	elif panel_id == 5:
+		angle = PI
+		pos = bubble.position + Vector2(bubble.size.x * 0.5, 4.0)
+	overlay.draw_set_transform(pos, angle, Vector2.ONE)
+	overlay.draw_texture_rect(tail, Rect2(Vector2(-12, -4), Vector2(24, 28)), false, Color(1, 1, 1, fade))
+	overlay.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+
+
+func _draw_rain_layer(name: String, speed: float, fallback_start: int) -> void:
+	var texture := _tex(name)
+	if texture == null:
+		for i in range(fallback_start, fallback_start + 20):
+			var x := fmod(float(i * 67) + rain_time * 40.0, 1280.0)
+			var y := fmod(float(i * 91) + rain_time * speed, 720.0)
+			overlay.draw_line(Vector2(x, y), Vector2(x - 6, y + 16), Color(0.7, 0.8, 0.9, 0.25), 1.0)
+		return
+	var offset := Vector2(fposmod(rain_time * 30.0, 1280.0), fposmod(rain_time * speed, 1280.0))
+	for oy in [-1, 0, 1]:
+		for ox in [-1, 0, 1]:
+			overlay.draw_texture(texture, Vector2(ox, oy) * 1280.0 - offset)
 
 
 func _draw_overlay() -> void:
+	_draw_rain_layer("comic_rain_far", 80.0, 0)
+	_draw_rain_layer("comic_rain_near", 160.0, 20)
 	if open and not pages.is_empty() and not fading_page and not fading_out:
 		_draw_texts(_panel(), CutsceneData.PANEL_RECTS[current_panel_id()])
-	overlay.draw_rect(Rect2(0, 0, 1280, 720), Color(0, 0, 0, 0))
-	for i in 40:
-		var speed := 180.0 if i < 20 else 320.0
-		var x := fmod(float(i * 67) + rain_time * 40.0, 1280.0)
-		var y := fmod(float(i * 91) + rain_time * speed, 720.0)
-		overlay.draw_line(Vector2(x, y), Vector2(x - 6, y + 16), Color(0.7, 0.8, 0.9, 0.25), 1.0)
 	if fading_page:
 		var a := 1.0 - absf(page_fade / CutsceneData.PAGE_FADE * 2.0 - 1.0)
 		overlay.draw_rect(Rect2(0, 0, 1280, 720), Color(0, 0, 0, a))
