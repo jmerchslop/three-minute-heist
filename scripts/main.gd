@@ -106,6 +106,7 @@ var drive_van_x: float = 640.0
 var drive_fade: float = 0.0
 var drive_sound_played: bool = false
 var hub_from_result: bool = false
+var drive_lights: Texture2D
 var vault_banner_left: float = 0.0
 var vault_ping_left: float = 0.0
 var vault_wrong_left: float = 0.0
@@ -208,6 +209,8 @@ func _ready() -> void:
 	drive_canvas.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
 	drive_layer.add_child(drive_canvas)
 	drive_canvas.draw.connect(_draw_drive_off)
+	if ResourceLoader.exists("res://assets/sprites/hub/van_headlights.png"):
+		drive_lights = load("res://assets/sprites/hub/van_headlights.png")
 	story_save = load("res://scripts/story_save.gd").new()
 	script_run = OS.get_cmdline_args().has("--script")
 	if not script_run:
@@ -228,6 +231,8 @@ func _ready() -> void:
 
 func _input(event: InputEvent) -> void:
 	if hub != null and hub.is_open():
+		if event is InputEventMouse or event is InputEventScreenTouch or event is InputEventScreenDrag:
+			return
 		if hub.handle_input(event):
 			get_viewport().set_input_as_handled()
 		return
@@ -346,6 +351,12 @@ func _arm_result_continue() -> void:
 	for key in [KEY_E, KEY_SPACE, KEY_ENTER, KEY_R, KEY_W, KEY_A, KEY_S, KEY_D]:
 		if Input.is_key_pressed(key):
 			held_at_result[key] = true
+	_apply_continue_hint()
+
+
+func _apply_continue_hint() -> void:
+	if script_run or hud == null:
+		return
 	var hint := "Press any key to continue"
 	hud.result_label.text = hud.result_label.text.replace("Press R or click PLAY AGAIN to start a new run", hint).replace("Press R to start a new run", hint)
 
@@ -430,9 +441,8 @@ func _draw_drive_off() -> void:
 	var center := Vector2(drive_van_x, HeistConfig.VAN_CENTER.y)
 	if van_tex != null:
 		drive_canvas.draw_texture_rect(van_tex, Rect2(center - Vector2(80, 48), Vector2(160, 96)), false)
-	var lights_path := "res://assets/sprites/hub/van_headlights.png"
-	if ResourceLoader.exists(lights_path):
-		var lights: Texture2D = load(lights_path)
+	if drive_lights != null:
+		var lights: Texture2D = drive_lights
 		drive_canvas.draw_set_transform(center + Vector2(80, 0), 0.0, Vector2(-1, 1))
 		drive_canvas.draw_texture_rect(lights, Rect2(Vector2(-24, -16), Vector2(48, 32)), false, Color(1, 1, 1, 0.7))
 		drive_canvas.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
@@ -1484,11 +1494,13 @@ func _refresh_hud() -> void:
 		hud.show_escape_banner(last_take, last_greed_bonus)
 	elif phase == Phase.BUSTED:
 		hud.show_run_over(run_state.job_number, run_state.total_haul, run_state.heists_cleared)
+		_apply_continue_hint()
 	elif phase == Phase.SHOP:
 		hud.hide_shop_hud()
 		van_shop.refresh()
 	elif phase == Phase.RUN_COMPLETE:
 		hud.show_run_complete(run_state.banked_cash, run_state.upgrades_bought, run_state.owned_upgrade_names())
+		_apply_continue_hint()
 
 	if paused:
 		hud.set_controls_visible(false)

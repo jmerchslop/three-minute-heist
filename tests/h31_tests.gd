@@ -20,6 +20,31 @@ func _check(condition: bool, label: String) -> void:
 		print("FAIL: ", label)
 
 
+func _viewport_mouse_move(pos: Vector2) -> void:
+	var event := InputEventMouseMotion.new()
+	event.position = pos
+	event.global_position = pos
+	main.get_viewport().push_input(event)
+	await process_frame
+
+
+func _viewport_mouse_click(pos: Vector2) -> void:
+	var press := InputEventMouseButton.new()
+	press.button_index = MOUSE_BUTTON_LEFT
+	press.pressed = true
+	press.position = pos
+	press.global_position = pos
+	main.get_viewport().push_input(press)
+	await process_frame
+	var release := InputEventMouseButton.new()
+	release.button_index = MOUSE_BUTTON_LEFT
+	release.pressed = false
+	release.position = pos
+	release.global_position = pos
+	main.get_viewport().push_input(release)
+	await process_frame
+
+
 func _run() -> void:
 	var packed: PackedScene = load("res://scenes/main.tscn")
 	main = packed.instantiate()
@@ -121,6 +146,46 @@ func _run() -> void:
 		drive_guard += 1.0 / 60.0
 	_check(main.hub.is_open() and main.hub.coming_left > 0.0, "missing hub art still opens and works with fallbacks")
 	main.hub.clear_missing()
+	main.hub.close_hub()
+	main.hud.visible = true
+
+	main.hub.close_hub()
+	main.hud.visible = true
+	main.start_new_run()
+	await process_frame
+	main.script_run = false
+	main.force_bust()
+	main._refresh_hud()
+	_check(main.hud.result_label.text.contains("Press any key to continue"), "normal-launch bust hint survives a HUD refresh")
+	main.phase = main.Phase.RUN_COMPLETE
+	main.hud.show_run_complete(0, 0, [])
+	main._refresh_hud()
+	_check(main.hud.result_label.text.contains("Press any key to continue"), "normal-launch complete hint survives a HUD refresh")
+	main.script_run = true
+	main.start_new_run()
+	await process_frame
+
+	main.open_hub(false)
+	for i in 8:
+		main.hub.tick(0.05)
+	await process_frame
+	await _viewport_mouse_move(Vector2(395, 560))
+	_check(main.hub.selected == 1, "viewport mouse hover highlights a hub pin")
+	await _viewport_mouse_click(Vector2(395, 560))
+	_check(main.hub.selected == 1 and (main.hub.drive_left > 0.0 or main.hub.van_pos.distance_to(Vector2(470, 560)) < 2.0), "viewport mouse click chooses a hub pin")
+	var mouse_guard := 0.0
+	while main.hub.drive_left > 0.0 and mouse_guard < 1.2:
+		main.hub.tick(1.0 / 60.0)
+		mouse_guard += 1.0 / 60.0
+	main.hub.choose_pin(0)
+	mouse_guard = 0.0
+	while (main.hub.drive_left > 0.0 or not main.hub.home_open) and mouse_guard < 1.2:
+		main.hub.tick(1.0 / 60.0)
+		mouse_guard += 1.0 / 60.0
+	_check(main.hub.home_open, "HOME panel is open before the back click")
+	await process_frame
+	await _viewport_mouse_click(Vector2(640, 450))
+	_check(not main.hub.home_open and main.hub.is_open(), "viewport click on BACK TO MAP closes Home")
 	main.hub.close_hub()
 	main.hud.visible = true
 
