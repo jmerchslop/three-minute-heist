@@ -108,15 +108,32 @@ func test_text_and_clip_layout() -> void:
 	var alpha_ok := true
 	var tail_ok := true
 	var clip_ok := true
+	var pad_ok := true
+	var tail_touch := true
+	var burst_ok := true
+	var burst_near := true
 	var guard := 0
 	while main.is_cutscene_playing() and guard < 2000:
 		main.cutscene.tick(1.0 / 60.0)
 		guard += 1
 		for item in main.cutscene.text_boxes():
-			if str(item["kind"]) == "sfx":
-				continue
 			var box: Rect2 = item["rect"]
 			var text_rect: Rect2 = item["text_rect"]
+			if str(item["kind"]) == "sfx":
+				if bool(item["visible"]):
+					if not box.encloses(text_rect):
+						burst_ok = false
+					var panel4 := _screen_panel_rect(main, 4)
+					if not panel4.grow(24.0).has_point(box.get_center()):
+						burst_near = false
+				continue
+			var inner := box.grow(-8.0)
+			if not inner.encloses(text_rect):
+				pad_ok = false
+			if str(item["kind"]) == "speech" and bool(item["visible"]):
+				var tail: Rect2 = item["tail_rect"]
+				if not tail.intersects(box) and not tail.grow(1.0).intersects(box):
+					tail_touch = false
 			if not box.encloses(text_rect):
 				boxes_ok = false
 			if box.position.x < 16.0 or box.position.y < 16.0 or box.end.x > 1264.0 or box.end.y > 704.0:
@@ -142,7 +159,17 @@ func test_text_and_clip_layout() -> void:
 	_check(alpha_ok, "captions reach full opacity after fade-in")
 	_check(tail_ok, "bubble tails point toward the speaker side")
 	_check(clip_ok, "panel layers stay clipped to the panel rect")
+	_check(pad_ok, "caption and bubble text keeps at least 8 px padding")
+	_check(tail_touch, "each bubble tail touches its bubble")
+	_check(burst_ok, "BZZT BZZT stays inside the burst")
+	_check(burst_near, "the burst sits near the panel 4 phone area")
 	main.cutscene.clear_missing_overrides()
+
+
+func _screen_panel_rect(main_node: Node, panel_id: int) -> Rect2:
+	var panel: Rect2 = CutsceneData.PANEL_RECTS[panel_id]
+	var origin: Vector2 = main_node.cutscene.page_root.position + panel.position * main_node.cutscene.camera_zoom
+	return Rect2(origin, panel.size * main_node.cutscene.camera_zoom)
 
 
 func test_missing_layer_fallback() -> void:

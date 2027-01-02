@@ -96,7 +96,7 @@ const INTRO := {
 					"shake": 0.3,
 					"texts": [
 						{"kind": "caption", "text": "Then the burner phone buzzed.", "delay": 0.3, "anchor": Vector2(48, 48)},
-						{"kind": "sfx", "text": "BZZT BZZT", "delay": 0.7, "anchor": Vector2(70, 180)},
+						{"kind": "sfx", "text": "BZZT BZZT", "delay": 0.7, "anchor": Vector2(150, 150)},
 					],
 				},
 				{
