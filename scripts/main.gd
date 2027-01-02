@@ -94,6 +94,18 @@ var story_save: RefCounted
 var cutscene: CanvasLayer
 var script_run: bool = false
 var cutscene_writes_save: bool = false
+var hub: CanvasLayer
+var drive_layer: CanvasLayer
+var drive_canvas: Control
+var result_wait: float = 0.0
+var held_at_result: Dictionary = {}
+var drive_active: bool = false
+var drive_time: float = 0.0
+var drive_delay: float = 0.2
+var drive_van_x: float = 640.0
+var drive_fade: float = 0.0
+var drive_sound_played: bool = false
+var hub_from_result: bool = false
 var vault_banner_left: float = 0.0
 var vault_ping_left: float = 0.0
 var vault_wrong_left: float = 0.0
@@ -180,6 +192,22 @@ func _ready() -> void:
 	cutscene.name = "ComicCutscene"
 	add_child(cutscene)
 	cutscene.cutscene_finished.connect(_on_cutscene_finished)
+	hub = CanvasLayer.new()
+	hub.set_script(load("res://scripts/city_hub.gd"))
+	hub.name = "CityHub"
+	add_child(hub)
+	hub.jobs_chosen.connect(_on_hub_jobs)
+	hub.closed_debug.connect(_on_hub_debug_closed)
+	drive_layer = CanvasLayer.new()
+	drive_layer.layer = 16
+	drive_layer.visible = false
+	add_child(drive_layer)
+	drive_canvas = Control.new()
+	drive_canvas.set_anchors_preset(Control.PRESET_FULL_RECT)
+	drive_canvas.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	drive_canvas.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+	drive_layer.add_child(drive_canvas)
+	drive_canvas.draw.connect(_draw_drive_off)
 	story_save = load("res://scripts/story_save.gd").new()
 	script_run = OS.get_cmdline_args().has("--script")
 	if not script_run:
@@ -199,6 +227,19 @@ func _ready() -> void:
 
 
 func _input(event: InputEvent) -> void:
+	if hub != null and hub.is_open():
+		if hub.handle_input(event):
+			get_viewport().set_input_as_handled()
+		return
+	if drive_active:
+		if _fresh_continue(event):
+			_finish_drive_off()
+		get_viewport().set_input_as_handled()
+		return
+	if _result_waiting() and _fresh_continue(event) and result_wait >= 0.75:
+		start_drive_off()
+		get_viewport().set_input_as_handled()
+		return
 	if cutscene != null and cutscene.is_playing():
 		if cutscene.handle_input(event):
 			get_viewport().set_input_as_handled()
@@ -213,6 +254,17 @@ func _input(event: InputEvent) -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
+	if hub != null and hub.is_open():
+		get_viewport().set_input_as_handled()
+		return
+	if drive_active or _result_waiting():
+		get_viewport().set_input_as_handled()
+		return
+	if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_F6 and OS.is_debug_build():
+		if (cutscene == null or not cutscene.is_playing()) and (dialogue == null or not dialogue.is_dialogue_open()):
+			open_hub(true)
+		get_viewport().set_input_as_handled()
+		return
 	if cutscene != null and cutscene.is_playing():
 		get_viewport().set_input_as_handled()
 		return
@@ -259,6 +311,12 @@ func _unhandled_input(event: InputEvent) -> void:
 func _process(delta: float) -> void:
 	if cutscene != null and cutscene.is_playing():
 		cutscene.tick(delta)
+	if hub != null and hub.is_open():
+		hub.tick(delta)
+	if drive_active:
+		_tick_drive_off(delta)
+	elif _result_waiting():
+		result_wait += delta
 
 
 func _physics_process(delta: float) -> void:
@@ -266,10 +324,120 @@ func _physics_process(delta: float) -> void:
 		return
 	if cutscene != null and cutscene.is_playing():
 		return
+	if hub != null and hub.is_open():
+		return
+	if drive_active:
+		return
 	if dialogue != null and dialogue.is_dialogue_open():
 		_tick_audio(delta)
 		return
 	simulate(delta)
+
+
+func _result_waiting() -> bool:
+	return not script_run and not drive_active and (hub == null or not hub.is_open()) and (phase == Phase.BUSTED or phase == Phase.RUN_COMPLETE)
+
+
+func _arm_result_continue() -> void:
+	if script_run:
+		return
+	result_wait = 0.0
+	held_at_result.clear()
+	for key in [KEY_E, KEY_SPACE, KEY_ENTER, KEY_R, KEY_W, KEY_A, KEY_S, KEY_D]:
+		if Input.is_key_pressed(key):
+			held_at_result[key] = true
+	var hint := "Press any key to continue"
+	hud.result_label.text = hud.result_label.text.replace("Press R or click PLAY AGAIN to start a new run", hint).replace("Press R to start a new run", hint)
+
+
+func _fresh_continue(event: InputEvent) -> bool:
+	if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
+		return true
+	if event is InputEventKey and event.pressed and not event.echo:
+		if held_at_result.has(event.keycode) and Input.is_key_pressed(event.keycode):
+			return false
+		held_at_result.erase(event.keycode)
+		return true
+	return false
+
+
+func start_drive_off() -> void:
+	if drive_active:
+		return
+	drive_active = true
+	drive_time = 0.0
+	drive_delay = 0.5 if phase == Phase.BUSTED else 0.2
+	drive_van_x = HeistConfig.VAN_CENTER.x
+	drive_fade = 0.0
+	drive_sound_played = false
+	hud.result_label.text = ""
+	hud.play_again_button.visible = false
+	hud.overlay.color = Color(0, 0, 0, 0)
+	if floor_number != 1:
+		show_floor_now(1)
+	player.visible = false
+	van.visible = false
+	drive_layer.visible = true
+	drive_canvas.queue_redraw()
+
+
+func _tick_drive_off(delta: float) -> void:
+	drive_time += delta
+	if drive_time >= drive_delay:
+		if not drive_sound_played:
+			_play("van_escape")
+			drive_sound_played = true
+		var move_t := drive_time - drive_delay
+		drive_van_x = HeistConfig.VAN_CENTER.x + move_t * move_t * 420.0
+	if drive_time >= 1.5:
+		drive_fade = clampf((drive_time - 1.5) / 0.3, 0.0, 1.0)
+	drive_canvas.queue_redraw()
+	if drive_time >= 1.8:
+		_finish_drive_off()
+
+
+func _finish_drive_off() -> void:
+	drive_active = false
+	drive_layer.visible = false
+	open_hub(false)
+
+
+func open_hub(debug: bool) -> void:
+	hub_from_result = not debug
+	var cash := 0
+	if story_save != null and story_save.data.has("offshore_cash"):
+		cash = int(story_save.data["offshore_cash"])
+	if hud:
+		hud.visible = false
+	hub.open_hub(cash, debug)
+
+
+func _on_hub_jobs() -> void:
+	if hud:
+		hud.visible = true
+	player.visible = true
+	van.visible = true
+	start_new_run()
+
+
+func _on_hub_debug_closed() -> void:
+	if hud:
+		hud.visible = true
+
+
+func _draw_drive_off() -> void:
+	var van_tex: Texture2D = ArtPack.GETAWAY_VAN
+	var center := Vector2(drive_van_x, HeistConfig.VAN_CENTER.y)
+	if van_tex != null:
+		drive_canvas.draw_texture_rect(van_tex, Rect2(center - Vector2(80, 48), Vector2(160, 96)), false)
+	var lights_path := "res://assets/sprites/hub/van_headlights.png"
+	if ResourceLoader.exists(lights_path):
+		var lights: Texture2D = load(lights_path)
+		drive_canvas.draw_set_transform(center + Vector2(80, 0), 0.0, Vector2(-1, 1))
+		drive_canvas.draw_texture_rect(lights, Rect2(Vector2(-24, -16), Vector2(48, 32)), false, Color(1, 1, 1, 0.7))
+		drive_canvas.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+	if drive_fade > 0.0:
+		drive_canvas.draw_rect(Rect2(0, 0, 1280, 720), Color(0, 0, 0, drive_fade))
 
 
 func is_cutscene_playing() -> bool:
@@ -372,6 +540,10 @@ func simulate(delta: float) -> void:
 func start_new_run() -> void:
 	run_state.start_new_run()
 	van_shop.close_shop()
+	if player:
+		player.visible = true
+	if van:
+		van.visible = true
 	_load_job(1, true, false)
 
 
@@ -531,6 +703,7 @@ func try_escape() -> bool:
 	if run_state.job_number >= HeistConfig.JOB_COUNT:
 		phase = Phase.RUN_COMPLETE
 		hud.show_run_complete(run_state.banked_cash, run_state.upgrades_bought, run_state.owned_upgrade_names())
+		_arm_result_continue()
 	else:
 		phase = Phase.ESCAPED
 		escape_banner_left = HeistConfig.ESCAPE_BANNER_TIME
@@ -549,6 +722,7 @@ func force_bust() -> void:
 	var total: int = run_state.banked_cash + player.bag_cash
 	run_state.total_haul = total
 	hud.show_run_over(run_state.job_number, total, run_state.heists_cleared)
+	_arm_result_continue()
 
 
 func use_smoke() -> bool:
@@ -701,6 +875,9 @@ func _handle_restart() -> void:
 	if phase == Phase.SHOP:
 		return
 	if phase == Phase.BUSTED or phase == Phase.RUN_COMPLETE:
+		if not script_run:
+			start_drive_off()
+			return
 		start_new_run()
 		_play("restart")
 		return
@@ -2543,6 +2720,9 @@ func _on_keypad_close_pressed() -> void:
 
 
 func _on_play_again() -> void:
+	if not script_run and (phase == Phase.RUN_COMPLETE or phase == Phase.BUSTED):
+		start_drive_off()
+		return
 	start_new_run()
 	_play("ui_click")
 
